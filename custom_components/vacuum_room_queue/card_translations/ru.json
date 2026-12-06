@@ -28,5 +28,10 @@
   "status_paused": "Пауза",
   "status_error": "Ошибка",
   "never": "Ещё не убиралась",
-  "last_cleaned": "Последняя уборка: {time}"
+  "last_cleaned": "Последняя уборка: {time}",
+  "battery": "Батарея",
+  "fan_speed": "Мощность всасывания",
+  "editor_hide_vacuum_status": "Скрыть батарею и мощность всасывания",
+  "editor_status_entities": "Дополнительные объекты состояния",
+  "editor_status_entities_helper": "Показываются как метки под заголовком; нажмите, чтобы открыть подробности."
 }

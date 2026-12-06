@@ -31,9 +31,14 @@
   customElements.define("home-assistant", class extends HTMLElement {});
   // Minimal stand-in for HA's <ha-icon>.
   const GLYPHS = { "robot-vacuum": "🤖", drag: "⠿", close: "✕", plus: "+", play: "▶", pause: "⏸",
-    "skip-next": "⏭", "home-import-outline": "⌂", "playlist-remove": "⌫", "alert-circle-outline": "!", repeat: "↻" };
+    "skip-next": "⏭", "home-import-outline": "⌂", "playlist-remove": "⌫", "alert-circle-outline": "!", repeat: "↻", fan: "🌀" };
+  const glyph = (icon) => GLYPHS[(icon || "").replace("mdi:", "")] || (/battery/.test(icon) ? "🔋" : "•");
   customElements.define("ha-icon", class extends HTMLElement {
-    connectedCallback() { this.textContent = GLYPHS[(this.getAttribute("icon") || "").replace("mdi:", "")] || "•"; }
+    connectedCallback() { this.textContent = glyph(this.getAttribute("icon")); }
+  });
+  // Minimal stand-in for HA's <ha-state-icon> (gets .stateObj).
+  customElements.define("ha-state-icon", class extends HTMLElement {
+    set stateObj(s) { this.textContent = s?.attributes.device_class === "battery" ? "🔋" : glyph(s?.attributes.icon); }
   });
 
   const LANG = new URLSearchParams(location.search).get("lang") || "de";
@@ -51,6 +56,14 @@
     q.done = []; q.doneAt = []; q.started = null;
   }
   let timer = null;
+  // Battery drains while cleaning, charges in the dock; area grows while cleaning.
+  const robot = { battery: 64, area: 0 };
+  setInterval(() => {
+    if (q.vacuum === "cleaning") { robot.battery = Math.max(3, robot.battery - 1); robot.area += 1; }
+    else if (q.vacuum === "docked") robot.battery = Math.min(100, robot.battery + 2);
+    else return;
+    publish();
+  }, 2000);
 
   function next() {
     clearTimeout(timer);
@@ -74,6 +87,9 @@
     stop: () => { clearTimeout(timer); if (q.current) q.queue.unshift(q.current); q.current = null; q.status = "idle"; q.vacuum = "returning"; },
     clear: () => { q.queue = []; if (!q.current) archive(); },
   };
+  // Entity registry: vacuum and battery sensor share a device.
+  const ENTITIES = { "vacuum.robi": { device_id: "robi" }, "sensor.robi_battery": { device_id: "robi" },
+    "sensor.robi_cleaned_area": { device_id: "robi" } };
   const VAC_STATES = { docked: "Angedockt", cleaning: "Saugt", paused: "Pausiert", returning: "Kehrt zurück" };
 
   function publish() {
@@ -89,7 +105,9 @@
         if (!res.ok) res = await fetch(url("en"));
         return { lang, strings: await res.json() };
       },
-      formatEntityState: (s) => VAC_STATES[s.state] || s.state,
+      formatEntityState: (s) => VAC_STATES[s.state] || (s.attributes.unit_of_measurement ? `${s.state} ${s.attributes.unit_of_measurement}` : s.state),
+      formatEntityAttributeValue: (s, attr) => ({ max: "Max", standard: "Standard" })[s.attributes[attr]] || s.attributes[attr],
+      entities: ENTITIES,
       states: {
         "sensor.robi_raumreihenfolge": {
           entity_id: "sensor.robi_raumreihenfolge", state: q.status,
@@ -97,7 +115,11 @@
             queue: [...q.queue], done: [...q.done], error: null,
             history: { current: run(q.started, q.done, q.doneAt), previous: q.previous }, last_cleaned: { ...lastCleaned }, rooms: ROOMS.map(([id, name]) => ({ id, name })) },
         },
-        "vacuum.robi": { entity_id: "vacuum.robi", state: q.vacuum, attributes: { friendly_name: "Robi" } },
+        "vacuum.robi": { entity_id: "vacuum.robi", state: q.vacuum, attributes: { friendly_name: "Robi", fan_speed: "max" } },
+        "sensor.robi_battery": { entity_id: "sensor.robi_battery", state: String(robot.battery),
+          attributes: { friendly_name: "Robi Akku", device_class: "battery", unit_of_measurement: "%" } },
+        "sensor.robi_cleaned_area": { entity_id: "sensor.robi_cleaned_area", state: String(robot.area),
+          attributes: { friendly_name: "Robi Gereinigte Fläche", unit_of_measurement: "m²", icon: "mdi:texture-box" } },
       },
       callService: async (domain, service, data) => {
         console.log("callService", domain, service, JSON.stringify(data));
@@ -110,7 +132,7 @@
   }
 
   import("../custom_components/vacuum_room_queue/frontend/vacuum-room-queue-card.js").then(() => {
-    document.getElementById("card").setConfig({ entity: "sensor.robi_raumreihenfolge" });
+    document.getElementById("card").setConfig({ entity: "sensor.robi_raumreihenfolge", status_entities: ["sensor.robi_cleaned_area"] });
     publish();
   });
 </script>

@@ -28,5 +28,10 @@
   "status_paused": "Paused",
   "status_error": "Error",
   "never": "Never",
-  "last_cleaned": "Last cleaned: {time}"
+  "last_cleaned": "Last cleaned: {time}",
+  "battery": "Battery",
+  "fan_speed": "Fan speed",
+  "editor_hide_vacuum_status": "Hide battery and fan speed",
+  "editor_status_entities": "Additional status entities",
+  "editor_status_entities_helper": "Shown as chips below the title; tap one for details."
 }

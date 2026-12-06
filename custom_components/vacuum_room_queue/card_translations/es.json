@@ -28,5 +28,10 @@
   "status_paused": "En pausa",
   "status_error": "Error",
   "never": "Nunca",
-  "last_cleaned": "Última limpieza: {time}"
+  "last_cleaned": "Última limpieza: {time}",
+  "battery": "Batería",
+  "fan_speed": "Potencia de succión",
+  "editor_hide_vacuum_status": "Ocultar batería y potencia de succión",
+  "editor_status_entities": "Entidades de estado adicionales",
+  "editor_status_entities_helper": "Se muestran como chips bajo el título; toca una para ver los detalles."
 }

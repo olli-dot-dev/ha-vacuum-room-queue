@@ -28,5 +28,10 @@
   "status_paused": "En pause",
   "status_error": "Erreur",
   "never": "Jamais",
-  "last_cleaned": "Dernier nettoyage : {time}"
+  "last_cleaned": "Dernier nettoyage : {time}",
+  "battery": "Batterie",
+  "fan_speed": "Puissance d'aspiration",
+  "editor_hide_vacuum_status": "Masquer la batterie et la puissance d'aspiration",
+  "editor_status_entities": "Entités d'état supplémentaires",
+  "editor_status_entities_helper": "Affichées sous forme de puces sous le titre ; touchez-en une pour les détails."
 }

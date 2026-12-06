@@ -28,5 +28,10 @@
   "status_paused": "Gepauzeerd",
   "status_error": "Fout",
   "never": "Nog nooit",
-  "last_cleaned": "Laatst gereinigd: {time}"
+  "last_cleaned": "Laatst gereinigd: {time}",
+  "battery": "Accu",
+  "fan_speed": "Zuigkracht",
+  "editor_hide_vacuum_status": "Accu en zuigkracht verbergen",
+  "editor_status_entities": "Extra status-entiteiten",
+  "editor_status_entities_helper": "Worden als chips onder de titel getoond; tik voor details."
 }

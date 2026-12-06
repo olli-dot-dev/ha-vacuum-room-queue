@@ -181,7 +181,16 @@ Oder per YAML:
 type: custom:vacuum-room-queue-card
 entity: sensor.robi_raumreihenfolge
 title: Saugen   # optional
+hide_vacuum_status: false   # optional, true blendet Akku und Saugstufe aus
+status_entities:            # optional, weitere Chips in der Statuszeile
+  - sensor.robi_gereinigte_flache
+  - entity: sensor.robi_hauptburste
+    name: Bürste            # optional, Beschriftung vor dem Wert
 ```
+
+- Die **Statuszeile** unter dem Titel zeigt den Akku (vom Akku-Sensor des Geräts, sonst
+  vom Attribut `battery_level`; bei 20 % und weniger rot) und die Saugstufe, danach die
+  `status_entities`. Chip antippen → Details der Entität
 
 - Räume unter „Raum hinzufügen“ antippen → kommen ans Ende der Raumreihenfolge. Bei
   jedem Raum steht, wann er zuletzt gereinigt wurde („gestern“, „vor 3 Wochen“; die genaue

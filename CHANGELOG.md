@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0 – 2026-12-06
+
+- Karte: Statuszeile unter dem Titel mit Akkustand und Saugstufe des Saugroboters. Der
+  Akku kommt vom Akku-Sensor desselben Geräts (sonst vom Attribut `battery_level`),
+  bei 20 % und weniger rot; die Saugstufe vom Attribut `fan_speed`. Abschaltbar mit
+  `hide_vacuum_status: true`
+- Karte: weitere Entitäten als Status-Chips über `status_entities` (z. B. gereinigte
+  Fläche, Reinigungszeit, Fehler, Verbrauchsteile), auch im Karten-Editor wählbar
+- Tippen auf einen Status-Chip öffnet den Detaildialog der Entität
+
 ## 0.2.4 – 2026-11-23
 
 - Einrichtung/Optionen: Die Hinweise „Räume zuordnen“ und „Räume zuerst benennen“

@@ -28,5 +28,10 @@
   "status_paused": "Wstrzymana",
   "status_error": "Błąd",
   "never": "Nigdy",
-  "last_cleaned": "Ostatnio sprzątane: {time}"
+  "last_cleaned": "Ostatnio sprzątane: {time}",
+  "battery": "Bateria",
+  "fan_speed": "Moc ssania",
+  "editor_hide_vacuum_status": "Ukryj baterię i moc ssania",
+  "editor_status_entities": "Dodatkowe encje stanu",
+  "editor_status_entities_helper": "Wyświetlane jako chipy pod tytułem; dotknij, aby zobaczyć szczegóły."
 }

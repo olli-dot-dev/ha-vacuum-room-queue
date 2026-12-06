@@ -172,7 +172,16 @@ Or in YAML:
 type: custom:vacuum-room-queue-card
 entity: sensor.robi_room_queue
 title: Vacuum   # optional
+hide_vacuum_status: false   # optional, true hides battery and fan speed
+status_entities:            # optional, more chips in the status row
+  - sensor.robi_cleaned_area
+  - entity: sensor.robi_main_brush
+    name: Brush             # optional label in front of the value
 ```
+
+- The **status row** below the title shows the battery (from the battery sensor of the
+  vacuum's device, otherwise its `battery_level` attribute; red at 20 % and below) and
+  the fan speed, followed by the `status_entities`. Tap a chip → details of that entity
 
 - Tap rooms under "Add room" → they go to the end of the queue. Each room shows when
   it was last cleaned ("yesterday", "3 wk. ago"; the exact time as tooltip). Only rooms

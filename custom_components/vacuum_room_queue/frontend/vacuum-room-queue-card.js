@@ -19,17 +19,44 @@ const CARD_TYPE = "vacuum-room-queue-card";
 // English for unknown languages. Fetched once per language for all cards on
 // the page.
 const TRANSLATIONS = new Map();
+// The strings already loaded, for the card editor's labels (synchronous).
+const STRINGS = new Map();
+let lastLanguage = "en";
 function loadTranslations(hass, language) {
+  lastLanguage = language;
   if (!TRANSLATIONS.has(language)) {
     TRANSLATIONS.set(
       language,
-      hass.callWS({ type: `${DOMAIN}/get_translations`, language }).catch((err) => {
-        TRANSLATIONS.delete(language); // try again on the next update
-        throw err;
-      }),
+      hass.callWS({ type: `${DOMAIN}/get_translations`, language }).then(
+        (result) => {
+          STRINGS.set(language, result.strings);
+          return result;
+        },
+        (err) => {
+          TRANSLATIONS.delete(language); // try again on the next update
+          throw err;
+        },
+      ),
     );
   }
   return TRANSLATIONS.get(language);
+}
+
+// Labels of the card editor fields that HA does not know itself.
+const EDITOR_FALLBACK = {
+  editor_hide_vacuum_status: "Hide battery and fan speed",
+  editor_status_entities: "Additional status entities",
+  editor_status_entities_helper: "Shown as chips below the title; tap one for details.",
+};
+function editorString(key) {
+  return STRINGS.get(lastLanguage)?.[key] ?? EDITOR_FALLBACK[key];
+}
+
+const LOW_BATTERY = 20;
+function batteryIcon(level) {
+  if (level >= 95) return "mdi:battery";
+  if (level < 5) return "mdi:battery-outline";
+  return `mdi:battery-${Math.round(level / 10) * 10}`;
 }
 
 function escapeHtml(value) {
@@ -57,6 +84,14 @@ const STYLE = `
   .chip.running { background: var(--primary-color); color: var(--text-primary-color, #fff); }
   .chip.paused { background: var(--warning-color, #ffa600); color: #fff; }
   .chip.error { background: var(--error-color, #db4437); color: #fff; }
+  .status { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 12px; }
+  .stat { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px 2px 6px; border-radius: 999px;
+          background: var(--secondary-background-color); font-size: 0.85em; max-width: 100%; }
+  .stat:hover { background: rgba(var(--rgb-primary-color, 3, 169, 244), 0.12); }
+  .stat ha-icon, .stat ha-state-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); flex: none; }
+  .stat.low ha-icon, .stat.low ha-state-icon { color: var(--error-color, #db4437); }
+  .stat .text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .stat .text b { font-weight: 500; }
   .error-text { color: var(--error-color, #db4437); margin: 0 0 12px; }
   .label { color: var(--secondary-text-color); font-size: 0.8em; font-weight: 500;
            text-transform: uppercase; letter-spacing: 0.05em; margin: 12px 0 6px; }
@@ -165,7 +200,12 @@ class VacuumRoomQueueCard extends HTMLElement {
           selector: { entity: { filter: { integration: DOMAIN, domain: "sensor" } } },
         },
         { name: "title", selector: { text: {} } },
+        { name: "hide_vacuum_status", selector: { boolean: {} } },
+        { name: "status_entities", selector: { entity: { multiple: true } } },
       ],
+      // undefined: HA's own label (entity, title).
+      computeLabel: (schema) => editorString(`editor_${schema.name}`),
+      computeHelper: (schema) => editorString(`editor_${schema.name}_helper`),
     };
   }
 
@@ -177,6 +217,105 @@ class VacuumRoomQueueCard extends HTMLElement {
         "vacuum_entity_id" in s.attributes,
     );
     return { entity: entity ? entity.entity_id : "" };
+  }
+
+  // ------------------------------------------------------------------
+  // Status chips: battery and fan speed of the vacuum, then the entities
+  // from `status_entities` (entity IDs, or {entity, name} in YAML).
+
+  // The battery sensor of the vacuum's device; the vacuum's battery_level
+  // attribute is deprecated in HA. Looked up again only when the entity
+  // registry changes.
+  _batteryEntity(vacuumId) {
+    const entities = this._hass.entities;
+    if (!entities) return undefined;
+    const cache = this._batteryCache;
+    if (cache && cache.entities === entities && cache.vacuumId === vacuumId) return cache.id;
+    const device = entities[vacuumId]?.device_id;
+    const id = device
+      ? Object.keys(entities).find(
+          (e) =>
+            e.startsWith("sensor.") &&
+            entities[e].device_id === device &&
+            this._hass.states[e]?.attributes?.device_class === "battery",
+        )
+      : undefined;
+    // Not cached while states are missing (yet).
+    if (id || Object.keys(this._hass.states).length) {
+      this._batteryCache = { entities, vacuumId, id };
+    }
+    return id;
+  }
+
+  _format(stateObj) {
+    if (this._hass.formatEntityState) return this._hass.formatEntityState(stateObj);
+    const unit = stateObj.attributes?.unit_of_measurement;
+    return unit ? `${stateObj.state} ${unit}` : stateObj.state;
+  }
+
+  _entityItem(stateObj, label, name) {
+    const text = this._format(stateObj);
+    const level = Number(stateObj.state);
+    return {
+      entity: stateObj.entity_id,
+      stateIcon: true,
+      name: name || "",
+      text,
+      title: `${label || stateObj.attributes?.friendly_name || stateObj.entity_id}: ${text}`,
+      low: stateObj.attributes?.device_class === "battery" && Number.isFinite(level) && level <= LOW_BATTERY,
+    };
+  }
+
+  _statusItems(vacuum) {
+    const states = this._hass.states;
+    const extra = (Array.isArray(this._config.status_entities) ? this._config.status_entities : [])
+      .map((e) => (typeof e === "string" ? { entity: e } : e))
+      .filter((e) => e?.entity && states[e.entity]);
+    const items = [];
+    if (vacuum && !this._config.hide_vacuum_status) {
+      const attrs = vacuum.attributes || {};
+      const batteryId = this._batteryEntity(vacuum.entity_id);
+      if (batteryId) {
+        if (!extra.some((e) => e.entity === batteryId)) {
+          items.push(this._entityItem(states[batteryId], this._t("battery")));
+        }
+      } else if (Number.isFinite(attrs.battery_level)) {
+        const level = attrs.battery_level;
+        items.push({
+          entity: vacuum.entity_id,
+          icon: attrs.battery_icon || batteryIcon(level),
+          text: `${level} %`,
+          title: `${this._t("battery")}: ${level} %`,
+          low: level <= LOW_BATTERY,
+        });
+      }
+      if (attrs.fan_speed) {
+        const text = this._hass.formatEntityAttributeValue
+          ? this._hass.formatEntityAttributeValue(vacuum, "fan_speed")
+          : attrs.fan_speed;
+        items.push({
+          entity: vacuum.entity_id,
+          icon: "mdi:fan",
+          text,
+          title: `${this._t("fan_speed")}: ${text}`,
+        });
+      }
+    }
+    for (const e of extra) items.push(this._entityItem(states[e.entity], e.name, e.name));
+    return items;
+  }
+
+  _statusHtml(items) {
+    if (!items.length) return "";
+    return `<div class="status">${items
+      .map(
+        (item) => `<button class="stat${item.low ? " low" : ""}" data-action="more-info" data-entity="${escapeHtml(item.entity)}" title="${escapeHtml(item.title)}" aria-label="${escapeHtml(item.title)}">${
+          item.stateIcon
+            ? `<ha-state-icon data-entity="${escapeHtml(item.entity)}"></ha-state-icon>`
+            : `<ha-icon icon="${escapeHtml(item.icon)}"></ha-icon>`
+        }<span class="text">${item.name ? `<b>${escapeHtml(item.name)}</b> ` : ""}${escapeHtml(item.text)}</span></button>`,
+      )
+      .join("")}</div>`;
   }
 
   // ------------------------------------------------------------------
@@ -269,6 +408,8 @@ class VacuumRoomQueueCard extends HTMLElement {
       this._clearPending();
     }
 
+    const statusItems = this._statusItems(vacuum);
+
     const signature = JSON.stringify([
       stateObj?.state,
       attrs.current_area,
@@ -282,6 +423,9 @@ class VacuumRoomQueueCard extends HTMLElement {
       attrs.error,
       vacuum?.state,
       vacuum?.attributes?.friendly_name,
+      statusItems,
+      // The icon of a state may change without its text (e.g. charging).
+      statusItems.map((item) => item.stateIcon && this._hass.states[item.entity]?.attributes?.icon),
       this._pending,
       this._config,
       this._i18n,
@@ -339,6 +483,7 @@ class VacuumRoomQueueCard extends HTMLElement {
           </div>
           <span class="chip ${escapeHtml(status)}">${escapeHtml(this._t(`status_${status}`))}</span>
         </div>
+        ${this._statusHtml(statusItems)}
         ${attrs.error ? `<p class="error-text">${escapeHtml(this._t(`error_${attrs.error}`))}</p>` : ""}
         ${
           current
@@ -414,9 +559,13 @@ class VacuumRoomQueueCard extends HTMLElement {
 
     this.shadowRoot.querySelectorAll("[data-action]").forEach((el) =>
       el.addEventListener("click", () =>
-        this._action(el.dataset.action, el.dataset.area, Number(el.dataset.index)),
+        this._action(el.dataset.action, el.dataset.area, Number(el.dataset.index), el.dataset.entity),
       ),
     );
+    this.shadowRoot.querySelectorAll("ha-state-icon[data-entity]").forEach((el) => {
+      el.hass = this._hass;
+      el.stateObj = this._hass.states[el.dataset.entity];
+    });
     this.shadowRoot.querySelectorAll("[data-handle]").forEach((el) => {
       el.addEventListener("pointerdown", (ev) => this._onDown(ev, el.closest("li")));
       el.addEventListener("keydown", (ev) => this._onKey(ev, el.closest("li")));
@@ -443,7 +592,7 @@ class VacuumRoomQueueCard extends HTMLElement {
       });
   }
 
-  _action(action, area, index) {
+  _action(action, area, index, entity) {
     switch (action) {
       case "add":
         return this._call("add_area", { area_id: area });
@@ -460,10 +609,12 @@ class VacuumRoomQueueCard extends HTMLElement {
       case "clear":
         return this._call(action);
       case "open-vacuum":
-        // More-info dialog of the vacuum; its settings hold the area mapping.
+      case "more-info":
+        // More-info dialog of the vacuum (its settings hold the area mapping)
+        // or of a status entity.
         return this.dispatchEvent(
           new CustomEvent("hass-more-info", {
-            detail: { entityId: this._stateObj()?.attributes?.vacuum_entity_id },
+            detail: { entityId: entity || this._stateObj()?.attributes?.vacuum_entity_id },
             bubbles: true,
             composed: true,
           }),

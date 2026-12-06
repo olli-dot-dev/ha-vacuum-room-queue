@@ -28,5 +28,10 @@
   "status_paused": "Pausiert",
   "status_error": "Fehler",
   "never": "Noch nie",
-  "last_cleaned": "Zuletzt gereinigt: {time}"
+  "last_cleaned": "Zuletzt gereinigt: {time}",
+  "battery": "Akku",
+  "fan_speed": "Saugstufe",
+  "editor_hide_vacuum_status": "Akku und Saugstufe ausblenden",
+  "editor_status_entities": "Weitere Status-Entitäten",
+  "editor_status_entities_helper": "Erscheinen als Chips unter dem Titel; Tippen öffnet die Details."
 }
