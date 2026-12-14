@@ -56,6 +56,19 @@
     q.done = []; q.doneAt = []; q.started = null;
   }
   let timer = null;
+  // Typical durations as the integration would have measured them (seconds);
+  // a room missing here shows the median of the others.
+  const DURATIONS = { kuche: 720, flur: 300, bad: 420 };
+  const median = (v) => { const s = [...v].sort((a, b) => a - b), n = s.length;
+    return n ? (n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2) : 0; };
+  const estimate = (id) => DURATIONS[id] ?? median(Object.values(DURATIONS));
+  function estimatedFinish() {
+    if (q.status !== "running" || !q.current) return null;
+    const now = Date.now();
+    let end = Math.max(new Date(q.roomStarted).getTime() + estimate(q.current) * 1000, now);
+    for (const id of q.queue) end += estimate(id) * 1000;
+    return new Date(Math.floor(end / 1000) * 1000).toISOString();
+  }
   // Battery drains while cleaning, charges in the dock; area grows while cleaning.
   const robot = { battery: 64, area: 0 };
   setInterval(() => {
@@ -69,6 +82,7 @@
     clearTimeout(timer);
     if (q.current) { q.done.push(q.current); const at = new Date().toISOString(); q.doneAt.push(at); lastCleaned[q.current] = at; }
     q.current = q.queue.shift() || null;
+    q.roomStarted = q.current ? new Date().toISOString() : null;
     q.status = q.current ? "running" : "idle";
     q.vacuum = q.current ? "cleaning" : "returning";
     if (q.current) timer = setTimeout(next, 8000);
@@ -113,7 +127,8 @@
           entity_id: "sensor.robi_raumreihenfolge", state: q.status,
           attributes: { friendly_name: "Robi Raumreihenfolge", vacuum_entity_id: "vacuum.robi", current_area: q.current,
             queue: [...q.queue], done: [...q.done], error: null,
-            history: { current: run(q.started, q.done, q.doneAt), previous: q.previous }, last_cleaned: { ...lastCleaned }, rooms: ROOMS.map(([id, name]) => ({ id, name })) },
+            history: { current: run(q.started, q.done, q.doneAt), previous: q.previous }, last_cleaned: { ...lastCleaned },
+            durations: { ...DURATIONS }, room_started: q.roomStarted, estimated_finish: estimatedFinish(), rooms: ROOMS.map(([id, name]) => ({ id, name })) },
         },
         "vacuum.robi": { entity_id: "vacuum.robi", state: q.vacuum, attributes: { friendly_name: "Robi", fan_speed: "max" } },
         "sensor.robi_battery": { entity_id: "sensor.robi_battery", state: String(robot.battery),

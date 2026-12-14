@@ -36,12 +36,15 @@ from homeassistant.helpers.selector import (
 
 from .const import (
     CONF_AREAS,
+    CONF_EARLY_FINISH,
     CONF_METHOD,
     CONF_SCRIPT,
     CONF_START_TIMEOUT,
     CONF_VACUUM,
+    DEFAULT_EARLY_FINISH_PERCENT,
     DEFAULT_START_TIMEOUT_MINUTES,
     DOMAIN,
+    EARLY_FINISH_RANGE_PERCENT,
     METHOD_CLEAN_AREA,
     METHOD_SCRIPT,
     START_TIMEOUT_RANGE_MINUTES,
@@ -141,6 +144,21 @@ def _rooms_schema(
                 step=1,
                 mode=NumberSelectorMode.BOX,
                 unit_of_measurement="min",
+            )
+        )
+        low, high = EARLY_FINISH_RANGE_PERCENT
+        fields[
+            vol.Required(
+                CONF_EARLY_FINISH,
+                default=defaults.get(CONF_EARLY_FINISH, DEFAULT_EARLY_FINISH_PERCENT),
+            )
+        ] = NumberSelector(
+            NumberSelectorConfig(
+                min=low,
+                max=high,
+                step=5,
+                mode=NumberSelectorMode.BOX,
+                unit_of_measurement="%",
             )
         )
     return vol.Schema(fields)

@@ -68,11 +68,13 @@
         "description": "{vacuum} kennt diese Räume: **{rooms}**.\n\nDie Karte bietet alle davon an. Wähle hier nur dann Räume aus, wenn sie weniger Räume oder eine andere Reihenfolge zeigen soll.",
         "data": {
           "areas": "Nur diese Räume anbieten (optional)",
-          "start_timeout": "Wartezeit bis zum Start"
+          "start_timeout": "Wartezeit bis zum Start",
+          "early_finish": "Raum zu früh fertig"
         },
         "data_description": {
           "areas": "In der Reihenfolge auswählen, in der die Karte sie zeigen soll. Leer lassen = alle. Ein Raum fehlt? Saugroboter-Entität → Einstellungen → Bereiche den Segmenten zuordnen.",
-          "start_timeout": "So lange darf der Roboter nach dem Befehl brauchen, bis er zu saugen beginnt, bevor die Karte „hat nicht angefangen“ meldet. Stationen, die erst die Mopps waschen oder trocknen, brauchen dafür einige Minuten."
+          "start_timeout": "So lange darf der Roboter nach dem Befehl brauchen, bis er zu saugen beginnt, bevor die Karte „hat nicht angefangen“ meldet. Stationen, die erst die Mopps waschen oder trocknen, brauchen dafür einige Minuten.",
+          "early_finish": "Verlässt der Roboter einen Raum nach weniger als diesem Anteil seiner üblichen Dauer, fährt er vermutlich nur zum Mopp-Waschen. Der nächste Raum wartet dann, bis er weiterreinigt (höchstens die Wartezeit bis zum Start). Braucht 2 gemessene Durchgänge des Raums. 0 schaltet das ab."
         }
       },
       "rooms_script": {
@@ -81,10 +83,12 @@
         "data": {
           "script": "Skript",
           "areas": "Räume",
-          "start_timeout": "Wartezeit bis zum Start"
+          "start_timeout": "Wartezeit bis zum Start",
+          "early_finish": "Raum zu früh fertig"
         },
         "data_description": {
-          "start_timeout": "So lange darf der Roboter nach dem Befehl brauchen, bis er zu saugen beginnt, bevor die Karte „hat nicht angefangen“ meldet. Stationen, die erst die Mopps waschen oder trocknen, brauchen dafür einige Minuten."
+          "start_timeout": "So lange darf der Roboter nach dem Befehl brauchen, bis er zu saugen beginnt, bevor die Karte „hat nicht angefangen“ meldet. Stationen, die erst die Mopps waschen oder trocknen, brauchen dafür einige Minuten.",
+          "early_finish": "Verlässt der Roboter einen Raum nach weniger als diesem Anteil seiner üblichen Dauer, fährt er vermutlich nur zum Mopp-Waschen. Der nächste Raum wartet dann, bis er weiterreinigt (höchstens die Wartezeit bis zum Start). Braucht 2 gemessene Durchgänge des Raums. 0 schaltet das ab."
         }
       },
       "mapping_missing": {
@@ -136,6 +140,12 @@
           "paused": "Pausiert",
           "error": "Fehler"
         }
+      },
+      "estimated_finish": {
+        "name": "Voraussichtlich fertig"
+      },
+      "estimated_finish_without_device": {
+        "name": "{vacuum} Voraussichtlich fertig"
       }
     }
   },

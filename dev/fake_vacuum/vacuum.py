@@ -1,11 +1,22 @@
-"""A vacuum that 'cleans' a segment for CLEAN_SECONDS, then drives home.
+"""A vacuum that 'cleans' a segment for a while, then drives home.
 
 YAML:  vacuum:
          - platform: fake_vacuum
+
+Each room takes its own time (SEGMENT_SECONDS, all above a minute, so the
+room queue measures them). To play a mop wash in the middle of a room:
+
+    action: vacuum.send_command
+    target: {entity_id: vacuum.fake_robi}
+    data: {command: wash_mops}
+
+The vacuum then reports returning, docked for WASH_SECONDS, and goes on
+cleaning the rest of the room.
 """
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from homeassistant.components.vacuum import (
@@ -16,9 +27,12 @@ from homeassistant.components.vacuum import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
+from homeassistant.util import dt as dt_util
 
-CLEAN_SECONDS = 20
+CLEAN_SECONDS = 90  # a room without its own time
 RETURN_SECONDS = 8
+WASH_SECONDS = 30
+SEGMENT_SECONDS = {"1": 90, "2": 150, "3": 70, "4": 80, "5": 120}
 SEGMENTS = [
     Segment("1", "Küche"),
     Segment("2", "Wohnzimmer"),
@@ -42,6 +56,7 @@ class FakeVacuum(StateVacuumEntity):
         | VacuumEntityFeature.STOP
         | VacuumEntityFeature.RETURN_HOME
         | VacuumEntityFeature.STATE
+        | VacuumEntityFeature.SEND_COMMAND
     )
     _attr_activity = VacuumActivity.DOCKED
 
@@ -49,6 +64,7 @@ class FakeVacuum(StateVacuumEntity):
         self._timer = None
         self.cleaning_segments: list[str] = []
         self._remaining: float = 0
+        self._ends_at = dt_util.utcnow()
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -83,21 +99,45 @@ class FakeVacuum(StateVacuumEntity):
     async def async_get_segments(self) -> list[Segment]:
         return SEGMENTS
 
+    def _clean_for(self, seconds: float) -> None:
+        self._ends_at = dt_util.utcnow() + timedelta(seconds=seconds)
+        self._set(VacuumActivity.CLEANING)
+        self._schedule(seconds, self._finish_cleaning)
+
+    def _left(self) -> float:
+        return max((self._ends_at - dt_util.utcnow()).total_seconds(), 1)
+
     async def async_clean_segments(self, segment_ids: list[str], **kwargs: Any) -> None:
         self.cleaning_segments = list(segment_ids)
-        self._set(VacuumActivity.CLEANING)
-        self._schedule(CLEAN_SECONDS * len(segment_ids), self._finish_cleaning)
+        self._clean_for(sum(SEGMENT_SECONDS.get(s, CLEAN_SECONDS) for s in segment_ids))
 
     async def async_start(self) -> None:
         if self._attr_activity == VacuumActivity.PAUSED and self.cleaning_segments:
-            self._set(VacuumActivity.CLEANING)
-            self._schedule(self._remaining or CLEAN_SECONDS, self._finish_cleaning)
+            self._clean_for(self._remaining or CLEAN_SECONDS)
 
     async def async_pause(self) -> None:
         if self._attr_activity == VacuumActivity.CLEANING:
-            self._remaining = CLEAN_SECONDS / 2
+            self._remaining = self._left()
             self._cancel()
             self._set(VacuumActivity.PAUSED)
+
+    async def async_send_command(
+        self, command: str, params: dict[str, Any] | list[Any] | None = None, **kwargs: Any
+    ) -> None:
+        if command != "wash_mops" or self._attr_activity != VacuumActivity.CLEANING:
+            return
+        self._remaining = self._left()
+        self._schedule(RETURN_SECONDS, self._washing)
+        self._set(VacuumActivity.RETURNING)
+
+    @callback
+    def _washing(self, _now=None) -> None:
+        self._schedule(WASH_SECONDS, self._wash_done)
+        self._set(VacuumActivity.DOCKED)
+
+    @callback
+    def _wash_done(self, _now=None) -> None:
+        self._clean_for(self._remaining)
 
     async def async_stop(self, **kwargs: Any) -> None:
         self._cancel()

@@ -68,11 +68,13 @@
         "description": "{vacuum} knows these rooms: **{rooms}**.\n\nThe card offers all of them. Only pick rooms here if it should show fewer rooms or a different order.",
         "data": {
           "areas": "Only offer these rooms (optional)",
-          "start_timeout": "Wait for the start"
+          "start_timeout": "Wait for the start",
+          "early_finish": "Room done too early"
         },
         "data_description": {
           "areas": "Pick them in the order the card should show them. Leave empty for all. A room is missing? Vacuum entity → settings → map areas to segments.",
-          "start_timeout": "How long the vacuum may take to start cleaning after it was sent to a room, before the card reports \"did not start\". Stations that wash or dry the mops first need a few minutes."
+          "start_timeout": "How long the vacuum may take to start cleaning after it was sent to a room, before the card reports \"did not start\". Stations that wash or dry the mops first need a few minutes.",
+          "early_finish": "If the vacuum leaves a room after less than this share of its usual time, it probably only goes to wash its mops. The next room then waits until it goes on cleaning (at most the wait for the start). Needs 2 measured runs of the room. 0 turns this off."
         }
       },
       "rooms_script": {
@@ -81,10 +83,12 @@
         "data": {
           "script": "Script",
           "areas": "Rooms",
-          "start_timeout": "Wait for the start"
+          "start_timeout": "Wait for the start",
+          "early_finish": "Room done too early"
         },
         "data_description": {
-          "start_timeout": "How long the vacuum may take to start cleaning after it was sent to a room, before the card reports \"did not start\". Stations that wash or dry the mops first need a few minutes."
+          "start_timeout": "How long the vacuum may take to start cleaning after it was sent to a room, before the card reports \"did not start\". Stations that wash or dry the mops first need a few minutes.",
+          "early_finish": "If the vacuum leaves a room after less than this share of its usual time, it probably only goes to wash its mops. The next room then waits until it goes on cleaning (at most the wait for the start). Needs 2 measured runs of the room. 0 turns this off."
         }
       },
       "mapping_missing": {
@@ -136,6 +140,12 @@
           "paused": "Paused",
           "error": "Error"
         }
+      },
+      "estimated_finish": {
+        "name": "Estimated finish"
+      },
+      "estimated_finish_without_device": {
+        "name": "{vacuum} Estimated finish"
       }
     }
   },

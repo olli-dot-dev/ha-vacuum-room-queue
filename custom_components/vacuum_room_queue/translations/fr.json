@@ -68,11 +68,13 @@
         "description": "{vacuum} connaît ces pièces : **{rooms}**.\n\nLa carte les propose toutes. Ne choisissez des pièces ici que si elle doit en afficher moins ou dans un autre ordre.",
         "data": {
           "areas": "Proposer uniquement ces pièces (facultatif)",
-          "start_timeout": "Délai de démarrage"
+          "start_timeout": "Délai de démarrage",
+          "early_finish": "Pièce terminée trop tôt"
         },
         "data_description": {
           "areas": "Choisissez-les dans l'ordre où la carte doit les afficher. Laissez vide pour toutes. Une pièce manque ? Entité aspirateur → paramètres → associer les pièces aux segments.",
-          "start_timeout": "Le temps dont l'aspirateur dispose pour commencer à nettoyer après l'envoi dans une pièce, avant que la carte n'indique « n'a pas démarré ». Les stations qui lavent ou sèchent d'abord les serpillières ont besoin de quelques minutes."
+          "start_timeout": "Le temps dont l'aspirateur dispose pour commencer à nettoyer après l'envoi dans une pièce, avant que la carte n'indique « n'a pas démarré ». Les stations qui lavent ou sèchent d'abord les serpillières ont besoin de quelques minutes.",
+          "early_finish": "Si l'aspirateur quitte une pièce avant cette part de sa durée habituelle, il va probablement seulement laver ses serpillières. La pièce suivante attend alors qu'il reprenne le nettoyage (au plus l'attente du démarrage). Nécessite 2 passages mesurés de la pièce. 0 désactive cette fonction."
         }
       },
       "rooms_script": {
@@ -81,10 +83,12 @@
         "data": {
           "script": "Script",
           "areas": "Pièces",
-          "start_timeout": "Délai de démarrage"
+          "start_timeout": "Délai de démarrage",
+          "early_finish": "Pièce terminée trop tôt"
         },
         "data_description": {
-          "start_timeout": "Le temps dont l'aspirateur dispose pour commencer à nettoyer après l'envoi dans une pièce, avant que la carte n'indique « n'a pas démarré ». Les stations qui lavent ou sèchent d'abord les serpillières ont besoin de quelques minutes."
+          "start_timeout": "Le temps dont l'aspirateur dispose pour commencer à nettoyer après l'envoi dans une pièce, avant que la carte n'indique « n'a pas démarré ». Les stations qui lavent ou sèchent d'abord les serpillières ont besoin de quelques minutes.",
+          "early_finish": "Si l'aspirateur quitte une pièce avant cette part de sa durée habituelle, il va probablement seulement laver ses serpillières. La pièce suivante attend alors qu'il reprenne le nettoyage (au plus l'attente du démarrage). Nécessite 2 passages mesurés de la pièce. 0 désactive cette fonction."
         }
       },
       "mapping_missing": {
@@ -136,6 +140,12 @@
           "paused": "En pause",
           "error": "Erreur"
         }
+      },
+      "estimated_finish": {
+        "name": "Fin estimée"
+      },
+      "estimated_finish_without_device": {
+        "name": "{vacuum} Fin estimée"
       }
     }
   },

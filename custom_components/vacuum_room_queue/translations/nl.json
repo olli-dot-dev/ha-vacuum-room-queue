@@ -68,11 +68,13 @@
         "description": "{vacuum} kent deze kamers: **{rooms}**.\n\nDe kaart biedt ze allemaal aan. Kies hier alleen kamers als de kaart minder kamers of een andere volgorde moet tonen.",
         "data": {
           "areas": "Alleen deze kamers aanbieden (optioneel)",
-          "start_timeout": "Wachttijd tot de start"
+          "start_timeout": "Wachttijd tot de start",
+          "early_finish": "Kamer te vroeg klaar"
         },
         "data_description": {
           "areas": "Kies ze in de volgorde waarin de kaart ze moet tonen. Leeg laten = alle. Ontbreekt er een kamer? Stofzuigerentiteit → instellingen → ruimtes aan segmenten toewijzen.",
-          "start_timeout": "Hoe lang de stofzuiger na het commando mag doen over het starten, voordat de kaart ‘is niet gestart’ meldt. Stations die eerst de dweilen wassen of drogen, hebben daar een paar minuten voor nodig."
+          "start_timeout": "Hoe lang de stofzuiger na het commando mag doen over het starten, voordat de kaart ‘is niet gestart’ meldt. Stations die eerst de dweilen wassen of drogen, hebben daar een paar minuten voor nodig.",
+          "early_finish": "Verlaat de stofzuiger een kamer na minder dan dit deel van de gebruikelijke tijd, dan gaat hij waarschijnlijk alleen zijn mops wassen. De volgende kamer wacht dan tot hij verder reinigt (hoogstens de wachttijd voor de start). Vereist 2 gemeten beurten van de kamer. 0 schakelt dit uit."
         }
       },
       "rooms_script": {
@@ -81,10 +83,12 @@
         "data": {
           "script": "Script",
           "areas": "Kamers",
-          "start_timeout": "Wachttijd tot de start"
+          "start_timeout": "Wachttijd tot de start",
+          "early_finish": "Kamer te vroeg klaar"
         },
         "data_description": {
-          "start_timeout": "Hoe lang de stofzuiger na het commando mag doen over het starten, voordat de kaart ‘is niet gestart’ meldt. Stations die eerst de dweilen wassen of drogen, hebben daar een paar minuten voor nodig."
+          "start_timeout": "Hoe lang de stofzuiger na het commando mag doen over het starten, voordat de kaart ‘is niet gestart’ meldt. Stations die eerst de dweilen wassen of drogen, hebben daar een paar minuten voor nodig.",
+          "early_finish": "Verlaat de stofzuiger een kamer na minder dan dit deel van de gebruikelijke tijd, dan gaat hij waarschijnlijk alleen zijn mops wassen. De volgende kamer wacht dan tot hij verder reinigt (hoogstens de wachttijd voor de start). Vereist 2 gemeten beurten van de kamer. 0 schakelt dit uit."
         }
       },
       "mapping_missing": {
@@ -136,6 +140,12 @@
           "paused": "Gepauzeerd",
           "error": "Fout"
         }
+      },
+      "estimated_finish": {
+        "name": "Verwacht klaar"
+      },
+      "estimated_finish_without_device": {
+        "name": "{vacuum} Verwacht klaar"
       }
     }
   },

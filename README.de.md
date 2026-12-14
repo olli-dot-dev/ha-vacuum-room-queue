@@ -142,13 +142,45 @@ Attribute:
 | `rooms` | Räume, die sich hinzufügen lassen |
 | `rooms_hint` | warum keine Räume da sind (`no_mapping`, `no_rooms`) oder leer |
 | `error` | `vacuum_error`, `did_not_start`, `command_failed` oder leer |
+| `room_started` | wann der aktuelle Raum an den Roboter ging (um Pausen verschoben) |
+| `durations` | wie lange jeder Raum üblicherweise dauert, in Sekunden (siehe [Voraussichtlich fertig](#voraussichtlich-fertig)) |
+| `estimated_finish` | wann die Raumreihenfolge fertig ist, solange der Roboter reinigt |
+| `waiting_to_resume` | `true`, solange ein zu früh verlassener Raum wartet, ob der Roboter weiterreinigt (siehe [Optionen](#optionen)) |
 | `vacuum_entity_id` | der Saugroboter |
+
+### Voraussichtlich fertig
+
+Die Integration misst, wie lange jeder Raum dauert – vom Senden an den Roboter bis er
+fertig ist, die Fahrt dorthin und das Mopp-Waschen vor dem Start eingeschlossen, Pausen
+nicht. Die übliche Dauer eines Raums ist der Median seiner letzten 5 Durchgänge, so
+zählt ein einzelner Ausreißer (Tür zu, gewischt statt gesaugt) kaum. Räume, die nach
+weniger als einer Minute fertig sind, zählen nicht als Messung. Ein Raum, der noch nie
+gemessen wurde, zählt wie ein typischer Raum dieses Roboters.
+
+Daraus sagt ein zweiter Sensor `sensor.<roboter>_voraussichtlich_fertig` (Zeitstempel),
+wann die ganze Raumreihenfolge fertig ist, z. B. für eine Benachrichtigung kurz vorher.
+Einen Wert hat er nur, solange der Roboter reinigt; pausiert oder im Ruhezustand ist er
+unbekannt. Dauert ein Raum länger als üblich, gilt er als gleich fertig – die Schätzung
+rückt dann Minute für Minute weiter. Beim ersten Lauf gibt es noch keine Schätzung; sie
+erscheint, sobald ein Raum über die Integration gereinigt wurde.
 
 ### Optionen
 
 *Vacuum Room Queue → Konfigurieren*: Methode (direkt oder Skript), die angebotenen
 Räume und die **Wartezeit bis zum Start** (1–60 Minuten, Standard 10). Stationen, die
 vor dem Losfahren die Mopps waschen oder trocknen, brauchen dafür einige Minuten.
+
+**Raum zu früh fertig** (0–95 %, Standard 60 %): Stationen, die mitten in einem großen
+Raum die Mopps waschen, lassen den Roboter `returning`/`docked` melden – genau das, was
+er nach einem fertigen Raum meldet. Verlässt der Roboter einen Raum deshalb nach
+weniger als diesem Anteil seiner üblichen Dauer (siehe
+[Voraussichtlich fertig](#voraussichtlich-fertig)), wartet der nächste Raum: Die Karte
+zeigt „Zu früh fertig – warte, ob der Roboter hier weiterreinigt“. Reinigt er innerhalb
+der Wartezeit bis zum Start wieder, geht es mit demselben Raum einfach weiter (das
+Waschen zählt nicht als Zeit im Raum). Sonst gilt der Raum als fertig, als er ihn
+verlassen hat, und der nächste Raum geht raus – der Roboter startet dann von der
+Station statt direkt weiterzufahren. Das braucht mindestens 2 gemessene Durchgänge des
+Raums; 0 schaltet es ab.
 
 ### Räume noch nicht zugeordnet?
 
@@ -191,6 +223,9 @@ status_entities:            # optional, weitere Chips in der Statuszeile
 - Die **Statuszeile** unter dem Titel zeigt den Akku (vom Akku-Sensor des Geräts, sonst
   vom Attribut `battery_level`; bei 20 % und weniger rot) und die Saugstufe, danach die
   `status_entities`. Chip antippen → Details der Entität
+- Während der Roboter reinigt, steht unter dem Titel, wann er fertig ist („Saugt ·
+  fertig gegen 14:10“). Jeder wartende Raum zeigt, wie lange er meist dauert („≈ 12
+  Min.“), der Raum, der gerade dran ist, wie viel davon noch übrig ist
 
 - Räume unter „Raum hinzufügen“ antippen → kommen ans Ende der Raumreihenfolge. Bei
   jedem Raum steht, wann er zuletzt gereinigt wurde („gestern“, „vor 3 Wochen“; die genaue
@@ -286,10 +321,11 @@ script:
   Raum pro Befehl bekommen, ist das aber praktisch immer der Fall.
 - Stopp oder Heimfahrt **aus der Hersteller-App** während der Fahrt hält die
   Integration für „Raum fertig“ (siehe [Stoppen](#stoppen)).
-- Noch nicht am echten Roboter geprüft: große Räume, in denen der Roboter
-  **mittendrin zum Mopp-Waschen** zur Station fährt. Meldet er dabei `returning` oder
-  `docked`, würde die Integration den Raum für fertig halten und den nächsten
-  schicken.
+- Mopp-Waschen **mitten im Raum** erkennt die Integration nur an der üblichen Dauer
+  des Raums (siehe *Raum zu früh fertig* unter [Optionen](#optionen)): nicht bei Räumen
+  mit weniger als 2 Messungen und nicht, wenn das Waschen erst spät im Raum kommt. Noch
+  nicht am echten Roboter geprüft. Ein Neustart von Home Assistant während so einer
+  Wäsche beendet den Lauf; der Raum kommt wieder nach vorn in die Raumreihenfolge.
 - Saugstufe, Wischen usw. stellst du weiterhin am Roboter bzw. über dessen Entitäten
   ein; die Integration kümmert sich nur um die Reihenfolge.
 
@@ -320,8 +356,9 @@ uv run ruff check . && uv run mypy
 - `dev/brand/` – Quelle des Integrations-Icons (`icon.svg`); `render.py` erzeugt daraus
   `brand/icon.png` und `icon@2x.png` (braucht Playwright).
 - `dev/fake_vacuum/` – ein Fake-Saugroboter mit Bereichsreinigung für eine
-  Test-Instanz (`vacuum: [{platform: fake_vacuum}]`), 20 s pro Raum. Wird nicht mit
-  ausgeliefert.
+  Test-Instanz (`vacuum: [{platform: fake_vacuum}]`), 70–150 s pro Raum.
+  `vacuum.send_command` mit `command: wash_mops` spielt Mopp-Waschen mitten im Raum
+  nach. Wird nicht mit ausgeliefert.
 
 ## Danke
 

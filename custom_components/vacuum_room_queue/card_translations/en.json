@@ -33,5 +33,9 @@
   "fan_speed": "Fan speed",
   "editor_hide_vacuum_status": "Hide battery and fan speed",
   "editor_status_entities": "Additional status entities",
-  "editor_status_entities_helper": "Shown as chips below the title; tap one for details."
+  "editor_status_entities_helper": "Shown as chips below the title; tap one for details.",
+  "eta": "done around {time}",
+  "typical": "Usually takes about {duration}",
+  "remaining": "About {duration} left",
+  "waiting_to_resume": "Left early – waiting whether the vacuum goes on here (washing the mops?)."
 }

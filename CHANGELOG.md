@@ -1,5 +1,22 @@
 # Changelog
 
+## Unveröffentlicht
+
+- Voraussichtlich fertig: Die Integration misst, wie lange jeder Raum dauert (vom
+  Senden an den Roboter bis „fertig“, ohne Pausen; Median der letzten 5 Durchgänge,
+  Räume unter einer Minute zählen nicht). Daraus schätzt sie, wann die
+  Raumreihenfolge fertig ist: neuer Zeitstempel-Sensor
+  `sensor.<roboter>_voraussichtlich_fertig` sowie die Attribute `estimated_finish`,
+  `durations` und `room_started` am Raumreihenfolge-Sensor
+- Karte: „fertig gegen 14:10“ unter dem Titel, bei jedem wartenden Raum seine übliche
+  Dauer („≈ 12 Min.“), beim aktuellen Raum die Restzeit
+- Mopp-Waschen mitten im Raum: Verlässt der Roboter einen Raum nach weniger als 60 %
+  seiner üblichen Dauer (neue Option „Raum zu früh fertig“, 0–95 %, 0 = aus; braucht
+  2 gemessene Durchgänge), schickt die Integration den nächsten Raum noch nicht. Reinigt
+  der Roboter innerhalb der Wartezeit bis zum Start weiter, geht derselbe Raum weiter;
+  sonst gilt er als fertig. Die Karte zeigt solange einen Hinweis, der Sensor das
+  Attribut `waiting_to_resume`
+
 ## 0.3.0 – 2026-12-06
 
 - Karte: Statuszeile unter dem Titel mit Akkustand und Saugstufe des Saugroboters. Der

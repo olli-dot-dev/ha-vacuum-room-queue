@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import Any
 
 import pytest
+from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import Context, HomeAssistant, ServiceCall
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
@@ -18,6 +19,7 @@ from pytest_homeassistant_custom_component.common import (
 
 from custom_components.vacuum_room_queue.const import (
     CONF_AREAS,
+    CONF_EARLY_FINISH,
     CONF_METHOD,
     CONF_SCRIPT,
     CONF_START_TIMEOUT,
@@ -760,3 +762,259 @@ async def test_own_script_stopping_the_vacuum_is_not_an_abort(
     assert len(vacuum.calls["stop"]) == 1
     assert status(hass) == "running"
     assert attrs(hass)["current_area"] == areas["Bath"]
+
+
+FINISH = "sensor.robot_estimated_finish"
+
+
+def finish(hass: HomeAssistant) -> str:
+    state = hass.states.get(FINISH)
+    assert state is not None
+    return state.state
+
+
+async def _clean_room(
+    hass: HomeAssistant, vacuum: Vacuum, freezer: FrozenDateTimeFactory, minutes: float
+) -> None:
+    """The vacuum starts the room it was sent to and needs this long."""
+    await report(hass, vacuum, "cleaning")
+    await _pass(hass, freezer, minutes)
+    await report(hass, vacuum, "returning")
+
+
+async def _pass(
+    hass: HomeAssistant, freezer: FrozenDateTimeFactory, minutes: float
+) -> None:
+    freezer.tick(timedelta(minutes=minutes))
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+
+def _iso_in(minutes: float) -> str:
+    return (
+        (dt_util.utcnow() + timedelta(minutes=minutes))
+        .replace(microsecond=0)
+        .isoformat()
+    )
+
+
+@pytest.mark.usefixtures("loaded")
+async def test_estimated_finish_learns_room_durations(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    areas: dict[str, str],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, hall, kitchen])
+    # Nothing measured yet: no estimate.
+    assert attrs(hass)["durations"] == {}
+    assert attrs(hass)["estimated_finish"] is None
+    assert finish(hass) == "unknown"
+    assert attrs(hass)["room_started"] == dt_util.utcnow().isoformat()
+
+    await _clean_room(hass, vacuum, freezer, 10)
+    assert attrs(hass)["durations"] == {kitchen: 600}
+    # The hall was never measured, so it counts like a typical room.
+    expected = _iso_in(10 + 10)
+    assert attrs(hass)["estimated_finish"] == expected
+    assert dt_util.parse_datetime(finish(hass)) == dt_util.parse_datetime(expected)
+
+    # A pause does not count as cleaning time.
+    await report(hass, vacuum, "cleaning")
+    await _pass(hass, freezer, 4)
+    await call(hass, "pause")
+    assert attrs(hass)["estimated_finish"] is None
+    await report(hass, vacuum, "paused")
+    await _pass(hass, freezer, 5)
+    await report(hass, vacuum, "cleaning")  # resumed on the robot
+    assert attrs(hass)["estimated_finish"] == _iso_in(6 + 10)
+    await _pass(hass, freezer, 6)
+    await report(hass, vacuum, "returning")
+    assert attrs(hass)["durations"] == {kitchen: 600, hall: 600}
+
+    await _clean_room(hass, vacuum, freezer, 12)
+    assert status(hass) == "idle"
+    # The median of the runs of a room.
+    assert attrs(hass)["durations"] == {kitchen: 660, hall: 600}
+    assert attrs(hass)["estimated_finish"] is None
+    assert attrs(hass)["room_started"] is None
+    assert finish(hass) == "unknown"
+
+
+@pytest.mark.usefixtures("loaded")
+async def test_estimated_finish_of_a_room_taking_longer(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    areas: dict[str, str],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen])
+    await _clean_room(hass, vacuum, freezer, 10)
+
+    await call(hass, "start", areas=[kitchen, hall])
+    await report(hass, vacuum, "cleaning")
+    await _pass(hass, freezer, 15)
+    # Overdue: the kitchen is taken as done any moment, and the estimate
+    # moves on by itself every minute.
+    assert attrs(hass)["estimated_finish"] == _iso_in(10)
+    await _pass(hass, freezer, 1)
+    assert attrs(hass)["estimated_finish"] == _iso_in(10)
+
+
+@pytest.mark.usefixtures("loaded")
+async def test_rooms_done_within_a_minute_are_not_measured(
+    hass: HomeAssistant, vacuum: Vacuum, areas: dict[str, str]
+) -> None:
+    await _run_rooms(hass, vacuum, [areas["Kitchen"]])
+    assert attrs(hass)["durations"] == {}
+
+
+async def test_durations_survive_restart(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    started = dt_util.utcnow() - timedelta(minutes=4)
+    hass_storage[f"{DOMAIN}.{entry.entry_id}"] = {
+        "version": 1,
+        "key": f"{DOMAIN}.{entry.entry_id}",
+        "data": {
+            "queue": [hall],
+            "current": kitchen,
+            "done": [],
+            "status": "running",
+            "error": None,
+            "room_started": started.isoformat(),
+            "durations": {kitchen: [600, 700, 500], hall: [300], "x": "garbage"},
+        },
+    }
+    vacuum.set("cleaning")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert attrs(hass)["durations"] == {kitchen: 600, hall: 300}
+    assert attrs(hass)["estimated_finish"] == _iso_in(6 + 5)
+
+
+async def _learn(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    freezer: FrozenDateTimeFactory,
+    area: str,
+    runs: int = 2,
+) -> None:
+    """Clean a room a few times, 10 minutes each."""
+    await call(hass, "start", areas=[area] * runs)
+    for _ in range(runs):
+        await _clean_room(hass, vacuum, freezer, 10)
+    assert status(hass) == "idle"
+
+
+@pytest.mark.usefixtures("loaded")
+async def test_room_left_early_waits_for_the_vacuum_to_go_on(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    areas: dict[str, str],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await _learn(hass, vacuum, freezer, kitchen)
+
+    await call(hass, "start", areas=[kitchen, hall])
+    await report(hass, vacuum, "cleaning")
+    await _pass(hass, freezer, 4)
+    # 4 of usually 10 minutes: off to wash the mops, most likely.
+    await report(hass, vacuum, "returning")
+    assert attrs(hass)["waiting_to_resume"] is True
+    assert attrs(hass)["current_area"] == kitchen
+    assert status(hass) == "running"
+    await report(hass, vacuum, "docked")
+    await _pass(hass, freezer, 3)
+    assert vacuum.cleaned() == [kitchen] * 3
+
+    await report(hass, vacuum, "cleaning")
+    assert attrs(hass)["waiting_to_resume"] is False
+    await _pass(hass, freezer, 6)
+    await report(hass, vacuum, "returning")
+    assert vacuum.cleaned() == [kitchen] * 3 + [hall]
+    # The wash in between does not count.
+    assert attrs(hass)["durations"][kitchen] == 600
+    assert attrs(hass)["done"] == [kitchen]
+
+
+@pytest.mark.usefixtures("loaded")
+async def test_room_left_early_is_done_when_the_vacuum_stays(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    areas: dict[str, str],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await _learn(hass, vacuum, freezer, kitchen)
+
+    await call(hass, "start", areas=[kitchen, hall])
+    await report(hass, vacuum, "cleaning")
+    await _pass(hass, freezer, 4)
+    left = dt_util.utcnow().isoformat()
+    await report(hass, vacuum, "returning")
+    await report(hass, vacuum, "docked")
+    await _pass(hass, freezer, DEFAULT_START_TIMEOUT_MINUTES)
+    # A small room this time (a door was closed): done when it left.
+    assert attrs(hass)["waiting_to_resume"] is False
+    assert vacuum.cleaned()[-1] == hall
+    assert attrs(hass)["history"]["current"]["rooms"] == [
+        {"area": kitchen, "finished": left}
+    ]
+    assert attrs(hass)["durations"][kitchen] == 600  # median of 600, 600, 240
+
+
+@pytest.mark.usefixtures("loaded")
+async def test_skip_while_waiting_for_the_vacuum(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    areas: dict[str, str],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await _learn(hass, vacuum, freezer, kitchen)
+    await call(hass, "start", areas=[kitchen, hall])
+    await report(hass, vacuum, "cleaning")
+    await _pass(hass, freezer, 4)
+    await report(hass, vacuum, "returning")
+    await call(hass, "skip")
+    assert attrs(hass)["waiting_to_resume"] is False
+    assert attrs(hass)["current_area"] == hall
+    # The hold is gone: its timer does not finish the hall.
+    await _pass(hass, freezer, DEFAULT_START_TIMEOUT_MINUTES)
+    assert attrs(hass)["current_area"] == hall
+
+
+@pytest.mark.parametrize(("early_finish", "runs"), [(0, 2), (60, 1)])
+async def test_no_waiting_when_off_or_not_measured_enough(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+    freezer: FrozenDateTimeFactory,
+    early_finish: int,
+    runs: int,
+) -> None:
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_EARLY_FINISH: early_finish}
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await _learn(hass, vacuum, freezer, kitchen, runs)
+
+    await call(hass, "start", areas=[kitchen, hall])
+    await report(hass, vacuum, "cleaning")
+    await _pass(hass, freezer, 4)
+    await report(hass, vacuum, "returning")
+    assert attrs(hass)["waiting_to_resume"] is False
+    assert vacuum.cleaned()[-1] == hall

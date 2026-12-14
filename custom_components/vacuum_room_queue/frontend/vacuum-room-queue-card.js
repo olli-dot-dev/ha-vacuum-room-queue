@@ -107,6 +107,7 @@ const STYLE = `
                 border-color: var(--primary-color); position: relative; z-index: 1; }
   li .pos { width: 1.6em; text-align: center; color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   li .room { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .took { color: var(--secondary-text-color); font-size: 0.85em; white-space: nowrap; font-variant-numeric: tabular-nums; }
   button { font: inherit; color: inherit; background: none; border: none; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
   .icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px;
@@ -377,6 +378,34 @@ class VacuumRoomQueueCard extends HTMLElement {
     return { text: this._ago(last), title: this._t("last_cleaned").replace("{time}", full) };
   }
 
+  // "≈ 12 min", "≈ 1 h 20 min" - in the user's language.
+  _duration(seconds) {
+    const lang = this._hass?.locale?.language || this._hass?.language || "en";
+    const total = Math.max(1, Math.round(seconds / 60));
+    const unit = (value, u) =>
+      new Intl.NumberFormat(lang, { style: "unit", unit: u, unitDisplay: "short" }).format(value);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    return h ? (m ? `${unit(h, "hour")} ${unit(m, "minute")}` : unit(h, "hour")) : unit(m, "minute");
+  }
+
+  // How long rooms take, as the integration measured them (seconds). A
+  // room never measured counts as typical, like in the integration.
+  _estimates(attrs) {
+    const durations = attrs.durations || {};
+    const values = Object.values(durations).sort((a, b) => a - b);
+    const n = values.length;
+    const typical = n ? (n % 2 ? values[(n - 1) / 2] : (values[n / 2 - 1] + values[n / 2]) / 2) : null;
+    return (id) => durations[id] ?? typical;
+  }
+
+  // "≈ 10 min" next to a room, with the full sentence as tooltip.
+  _took(seconds, key) {
+    if (seconds == null) return "";
+    const text = this._duration(seconds);
+    return `<span class="took" title="${escapeHtml(this._t(key).replace("{duration}", text))}">≈ ${escapeHtml(text)}</span>`;
+  }
+
   _t(key) {
     return this._i18n?.[key] ?? key;
   }
@@ -419,6 +448,10 @@ class VacuumRoomQueueCard extends HTMLElement {
       attrs.rooms,
       attrs.rooms_hint,
       attrs.last_cleaned,
+      attrs.durations,
+      attrs.room_started,
+      attrs.estimated_finish,
+      attrs.waiting_to_resume,
       Math.floor(Date.now() / 60000), // keeps "5 min ago" current
       attrs.error,
       vacuum?.state,
@@ -460,11 +493,22 @@ class VacuumRoomQueueCard extends HTMLElement {
     const done = history.current?.rooms || (attrs.done || []).map((area) => ({ area }));
     const previous = history.previous?.rooms?.length ? history.previous : null;
     const title = this._config.title || vacuum?.attributes?.friendly_name || stateObj.attributes.friendly_name;
-    const vacuumState = vacuum
-      ? this._hass.formatEntityState
-        ? this._hass.formatEntityState(vacuum)
-        : vacuum.state
+    const estimate = this._estimates(attrs);
+    const eta = attrs.estimated_finish
+      ? this._t("eta").replace("{time}", this._time(attrs.estimated_finish, true))
       : "";
+    const vacuumState = [
+      vacuum ? (this._hass.formatEntityState ? this._hass.formatEntityState(vacuum) : vacuum.state) : "",
+      eta,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    // What is left of the room being cleaned (nothing once it is overdue).
+    const started = attrs.room_started ? new Date(attrs.room_started).getTime() : NaN;
+    const currentLeft =
+      status === "running" && current && !attrs.waiting_to_resume && estimate(current) != null && !Number.isNaN(started)
+        ? estimate(current) - (Date.now() - started) / 1000
+        : null;
     const icon = (name, cls = "") => `<ha-icon class="${cls}" icon="mdi:${name}"></ha-icon>`;
     const running = status === "running";
     const paused = status === "paused";
@@ -491,9 +535,11 @@ class VacuumRoomQueueCard extends HTMLElement {
                <div class="current ${escapeHtml(status)}">
                  ${icon(running ? "robot-vacuum" : paused ? "pause" : "alert-circle-outline")}
                  <span class="room">${name(current)}</span>
+                 ${currentLeft != null && currentLeft >= 30 ? this._took(currentLeft, "remaining") : ""}
                  <button class="icon-btn" data-action="repeat" data-area="${escapeHtml(current)}" data-index="-1" title="${escapeHtml(this._t("repeat"))}" aria-label="${escapeHtml(this._t("repeat"))}: ${name(current)}">${icon("repeat")}</button>
                  <button class="icon-btn" data-action="skip" title="${escapeHtml(this._t("skip"))}" aria-label="${escapeHtml(this._t("skip"))}">${icon("skip-next")}</button>
-               </div>`
+               </div>
+               ${attrs.waiting_to_resume ? `<div class="hint">${escapeHtml(this._t("waiting_to_resume"))}</div>` : ""}`
             : ""
         }
         <div class="label">${escapeHtml(this._t("next"))}</div>
@@ -506,6 +552,7 @@ class VacuumRoomQueueCard extends HTMLElement {
                   <button class="icon-btn handle" data-handle title="${escapeHtml(this._t("drag"))}" aria-label="${escapeHtml(this._t("drag"))}: ${name(id)}">${icon("drag")}</button>
                   <span class="pos">${i + 1}</span>
                   <span class="room">${name(id)}</span>
+                  ${this._took(estimate(id), "typical")}
                   <button class="icon-btn" data-action="repeat" data-area="${escapeHtml(id)}" data-index="${i}" title="${escapeHtml(this._t("repeat"))}" aria-label="${escapeHtml(this._t("repeat"))}: ${name(id)}">${icon("repeat")}</button>
                   <button class="icon-btn" data-action="remove" data-area="${escapeHtml(id)}" data-index="${i}" title="${escapeHtml(this._t("remove"))}" aria-label="${escapeHtml(this._t("remove"))}: ${name(id)}">${icon("close")}</button>
                 </li>`,

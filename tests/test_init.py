@@ -81,8 +81,9 @@ async def test_sensor_joins_vacuum_device(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     sensors = er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
-    assert [s.device_id for s in sensors] == [device.id]
-    assert sensors[0].has_entity_name
+    # The queue and its estimated finish.
+    assert [s.device_id for s in sensors] == [device.id, device.id]
+    assert all(s.has_entity_name for s in sensors)
 
 
 @pytest.mark.parametrize(
@@ -93,6 +94,12 @@ async def test_sensor_joins_vacuum_device(
         ("fr", "sensor.robot_file_des_pieces", "Robot File des pièces"),
         # Not in HA's NATIVE_ENTITY_IDS: entity ID in English, name in Russian.
         ("ru", "sensor.robot_room_queue", "Robot Очередь комнат"),
+        ("en", "sensor.robot_estimated_finish", "Robot Estimated finish"),
+        (
+            "de",
+            "sensor.robot_voraussichtlich_fertig",
+            "Robot Voraussichtlich fertig",
+        ),
     ],
 )
 async def test_sensor_name_follows_language(

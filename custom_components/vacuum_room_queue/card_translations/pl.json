@@ -33,5 +33,9 @@
   "fan_speed": "Moc ssania",
   "editor_hide_vacuum_status": "Ukryj baterię i moc ssania",
   "editor_status_entities": "Dodatkowe encje stanu",
-  "editor_status_entities_helper": "Wyświetlane jako chipy pod tytułem; dotknij, aby zobaczyć szczegóły."
+  "editor_status_entities_helper": "Wyświetlane jako chipy pod tytułem; dotknij, aby zobaczyć szczegóły.",
+  "eta": "gotowe około {time}",
+  "typical": "Zwykle trwa około {duration}",
+  "remaining": "Jeszcze około {duration}",
+  "waiting_to_resume": "Za wcześnie skończone – czekam, czy robot tu kontynuuje (mycie mopów?)."
 }

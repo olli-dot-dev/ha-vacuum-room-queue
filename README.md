@@ -133,13 +133,43 @@ Russian). Attributes:
 | `rooms` | rooms that can be added |
 | `rooms_hint` | why there are no rooms (`no_mapping`, `no_rooms`), or empty |
 | `error` | `vacuum_error`, `did_not_start`, `command_failed`, or empty |
+| `room_started` | when the current room was sent to the vacuum (moved on by pauses) |
+| `durations` | how long each room usually takes, in seconds (see [Estimated finish](#estimated-finish)) |
+| `estimated_finish` | when the queue will be done, while the vacuum is cleaning |
+| `waiting_to_resume` | `true` while a room left too early waits for the vacuum to go on (see [Options](#options)) |
 | `vacuum_entity_id` | the vacuum |
+
+### Estimated finish
+
+The integration measures how long each room takes, from sending it to the vacuum
+until it is done – driving there and the mop wash before the start included, pauses
+not. The typical time of a room is the median of its last 5 runs, so a single odd run
+(a closed door, mopping instead of vacuuming) counts little. Rooms done in less than a
+minute are no measurement. A room that was never measured counts like a typical room
+of this vacuum.
+
+From that, a second sensor `sensor.<vacuum>_estimated_finish` (a timestamp) says when
+the whole queue will be done, e.g. for a notification shortly before. It has a value
+only while the vacuum is cleaning; while paused or idle it is unknown. A room that
+takes longer than usual is assumed done any moment, so the estimate then moves on
+minute by minute. The first run has no estimate yet – it appears once a room has been
+cleaned through the integration.
 
 ### Options
 
 *Vacuum Room Queue → Configure*: method (directly or script), the rooms offered and the
 **wait for the start** (1–60 minutes, default 10). Docks that wash or dry the mops
 before the vacuum leaves need a few minutes for that.
+
+**Room done too early** (0–95 %, default 60 %): docks that wash the mops in the middle
+of a large room make the vacuum report `returning`/`docked` – exactly what it reports
+after a finished room. So if the vacuum leaves a room after less than this share of
+its usual time (see [Estimated finish](#estimated-finish)), the next room waits: the
+card shows "Left early – waiting whether the vacuum goes on here". If the vacuum
+cleans again within the wait for the start, it simply goes on with the room (the wash
+does not count as time in the room). If not, the room counts as done when it left,
+and the next room is sent – the vacuum then starts from the dock instead of driving
+on directly. This needs at least 2 measured runs of the room; 0 turns it off.
 
 ### Rooms not mapped yet?
 
@@ -182,6 +212,9 @@ status_entities:            # optional, more chips in the status row
 - The **status row** below the title shows the battery (from the battery sensor of the
   vacuum's device, otherwise its `battery_level` attribute; red at 20 % and below) and
   the fan speed, followed by the `status_entities`. Tap a chip → details of that entity
+- While the vacuum is cleaning, the line below the title says when it will be done
+  ("Cleaning · done around 14:10"). Each waiting room shows how long it usually takes
+  ("≈ 12 min"), the room being cleaned how much of that is left
 
 - Tap rooms under "Add room" → they go to the end of the queue. Each room shows when
   it was last cleaned ("yesterday", "3 wk. ago"; the exact time as tooltip). Only rooms
@@ -274,9 +307,11 @@ script:
   never the case.
 - Stop or dock **from the vendor app** during a run is taken for "room done" (see
   [Stopping](#stopping)).
-- Not yet checked on a real vacuum: large rooms where the vacuum goes back to the dock
-  **in the middle to wash the mops**. If it reports `returning` or `docked` then, the
-  integration would take the room for done and send the next one.
+- Washing the mops **in the middle of a room** is only recognised by the room's
+  usual time (see *Room done too early* under [Options](#options)): not for rooms
+  measured less than twice, and not when the wash comes late in the room. Not yet
+  checked on a real vacuum. A restart of Home Assistant during such a wash ends the
+  run; the room goes back to the front of the queue.
 - Suction power, mopping etc. are still set on the vacuum or its entities; the
   integration only takes care of the order.
 
@@ -307,7 +342,8 @@ uv run ruff check . && uv run mypy
 - `dev/brand/` – source of the integration icon (`icon.svg`); `render.py` writes
   `brand/icon.png` and `icon@2x.png` (needs Playwright).
 - `dev/fake_vacuum/` – a fake vacuum with area cleaning for a test instance
-  (`vacuum: [{platform: fake_vacuum}]`), 20 s per room. Not shipped.
+  (`vacuum: [{platform: fake_vacuum}]`), 70–150 s per room. `vacuum.send_command` with
+  `command: wash_mops` plays a mop wash in the middle of a room. Not shipped.
 
 ## Thanks
 

@@ -68,11 +68,13 @@
         "description": "{vacuum} conoce estas habitaciones: **{rooms}**.\n\nLa tarjeta las ofrece todas. Elige habitaciones aquí solo si debe mostrar menos o en otro orden.",
         "data": {
           "areas": "Ofrecer solo estas habitaciones (opcional)",
-          "start_timeout": "Espera hasta el inicio"
+          "start_timeout": "Espera hasta el inicio",
+          "early_finish": "Habitación terminada demasiado pronto"
         },
         "data_description": {
           "areas": "Elígelas en el orden en que la tarjeta debe mostrarlas. Déjalo vacío para todas. ¿Falta una habitación? Entidad de la aspiradora → ajustes → asignar áreas a segmentos.",
-          "start_timeout": "Cuánto puede tardar la aspiradora en empezar a limpiar tras enviarla a una habitación antes de que la tarjeta indique «no ha empezado». Las estaciones que primero lavan o secan las mopas necesitan unos minutos."
+          "start_timeout": "Cuánto puede tardar la aspiradora en empezar a limpiar tras enviarla a una habitación antes de que la tarjeta indique «no ha empezado». Las estaciones que primero lavan o secan las mopas necesitan unos minutos.",
+          "early_finish": "Si el robot deja una habitación antes de esta parte de su duración habitual, probablemente solo va a lavar las mopas. La siguiente habitación espera entonces hasta que siga limpiando (como máximo la espera del inicio). Necesita 2 pasadas medidas de la habitación. 0 lo desactiva."
         }
       },
       "rooms_script": {
@@ -81,10 +83,12 @@
         "data": {
           "script": "Script",
           "areas": "Habitaciones",
-          "start_timeout": "Espera hasta el inicio"
+          "start_timeout": "Espera hasta el inicio",
+          "early_finish": "Habitación terminada demasiado pronto"
         },
         "data_description": {
-          "start_timeout": "Cuánto puede tardar la aspiradora en empezar a limpiar tras enviarla a una habitación antes de que la tarjeta indique «no ha empezado». Las estaciones que primero lavan o secan las mopas necesitan unos minutos."
+          "start_timeout": "Cuánto puede tardar la aspiradora en empezar a limpiar tras enviarla a una habitación antes de que la tarjeta indique «no ha empezado». Las estaciones que primero lavan o secan las mopas necesitan unos minutos.",
+          "early_finish": "Si el robot deja una habitación antes de esta parte de su duración habitual, probablemente solo va a lavar las mopas. La siguiente habitación espera entonces hasta que siga limpiando (como máximo la espera del inicio). Necesita 2 pasadas medidas de la habitación. 0 lo desactiva."
         }
       },
       "mapping_missing": {
@@ -136,6 +140,12 @@
           "paused": "En pausa",
           "error": "Error"
         }
+      },
+      "estimated_finish": {
+        "name": "Fin estimado"
+      },
+      "estimated_finish_without_device": {
+        "name": "{vacuum} Fin estimado"
       }
     }
   },

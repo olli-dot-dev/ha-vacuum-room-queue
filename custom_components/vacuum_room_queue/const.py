@@ -12,6 +12,7 @@ CONF_METHOD: Final = "method"
 CONF_SCRIPT: Final = "script"
 CONF_AREAS: Final = "areas"
 CONF_START_TIMEOUT: Final = "start_timeout"
+CONF_EARLY_FINISH: Final = "early_finish"
 
 METHOD_CLEAN_AREA: Final = "clean_area"
 METHOD_SCRIPT: Final = "script"
@@ -42,6 +43,21 @@ DISPATCH_GRACE_SECONDS: Final = 20
 # is generous and users can change it in the options.
 DEFAULT_START_TIMEOUT_MINUTES: Final = 10
 START_TIMEOUT_RANGE_MINUTES: Final = (1, 60)
+# How long a room takes, from sending it to the vacuum until it is done
+# (driving there and washing the mops before the start included, pauses
+# not). The median of the last few runs per room makes the estimate, so a
+# single odd run (blocked door, mopping instead of vacuuming) counts little.
+DURATION_SAMPLES: Final = 5
+# A room "done" after less than this share of its usual time is suspicious:
+# docks that wash the mops in the middle of a large room make the vacuum
+# report "returning"/"docked" just like after a finished room. The next room
+# then waits until the vacuum cleans again (at most the start timeout). The
+# usual time needs a few runs to mean something. 0 turns this off.
+DEFAULT_EARLY_FINISH_PERCENT: Final = 60
+EARLY_FINISH_RANGE_PERCENT: Final = (0, 95)
+EARLY_FINISH_MIN_SAMPLES: Final = 2
+# Shorter "rooms" are no measurement, e.g. a room the vacuum gave up on.
+MIN_DURATION_SECONDS: Final = 60
 
 
 class QueueStatus(StrEnum):

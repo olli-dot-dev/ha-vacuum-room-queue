@@ -10,10 +10,11 @@ current room (it leaves the "cleaning" state for "returning", "docked" or
 from __future__ import annotations
 
 import logging
+import statistics
 from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from homeassistant.components.vacuum.const import (
@@ -47,6 +48,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import (
     async_call_later,
     async_track_state_change_event,
+    async_track_time_interval,
 )
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.target import (
@@ -57,14 +59,19 @@ from homeassistant.util import dt as dt_util
 
 from .const import (
     CONF_AREAS,
+    CONF_EARLY_FINISH,
     CONF_METHOD,
     CONF_SCRIPT,
     CONF_START_TIMEOUT,
     CONF_VACUUM,
+    DEFAULT_EARLY_FINISH_PERCENT,
     DEFAULT_START_TIMEOUT_MINUTES,
     DISPATCH_GRACE_SECONDS,
     DOMAIN,
+    DURATION_SAMPLES,
+    EARLY_FINISH_MIN_SAMPLES,
     METHOD_CLEAN_AREA,
+    MIN_DURATION_SECONDS,
     STORAGE_VERSION,
     QueueError,
     QueueStatus,
@@ -108,6 +115,9 @@ class RoomQueueManager:
         self.start_timeout: float = 60 * float(
             options.get(CONF_START_TIMEOUT, DEFAULT_START_TIMEOUT_MINUTES)
         )
+        self.early_finish: float = (
+            float(options.get(CONF_EARLY_FINISH, DEFAULT_EARLY_FINISH_PERCENT)) / 100
+        )
 
         self.queue: list[str] = []
         self.current: str | None = None
@@ -119,6 +129,15 @@ class RoomQueueManager:
         self.previous_run: dict[str, Any] | None = None
         # When each area was last finished by the integration (ISO, UTC).
         self.last_cleaned: dict[str, str] = {}
+        # When the current room was sent to the vacuum (ISO, UTC), moved on
+        # by the time it was paused, and how long the last rooms took
+        # (seconds per area, newest last).
+        self.room_started: str | None = None
+        self.durations: dict[str, list[int]] = {}
+        self._paused_at: datetime | None = None
+        # Set while a room that ended too early waits for the vacuum to go
+        # on cleaning it (it probably only washes its mops): when it said so.
+        self._held_since: datetime | None = None
         self.status = QueueStatus.IDLE
         self.error: QueueError | None = None
 
@@ -128,6 +147,8 @@ class RoomQueueManager:
         self._own_contexts: deque[str] = deque(maxlen=20)
         self._unsub_grace: CALLBACK_TYPE | None = None
         self._unsub_timeout: CALLBACK_TYPE | None = None
+        self._unsub_tick: CALLBACK_TYPE | None = None
+        self._unsub_hold: CALLBACK_TYPE | None = None
         self._unsubs: list[CALLBACK_TYPE] = []
         self._listeners: list[CALLBACK_TYPE] = []
         self._store: Store[dict[str, Any]] = Store(
@@ -140,6 +161,7 @@ class RoomQueueManager:
     async def async_setup(self) -> None:
         """Restore the saved queue and start following the vacuum."""
         await self._async_restore()
+        self._update_tick()
         self._unsubs.append(
             async_track_state_change_event(
                 self.hass, [self.vacuum_entity_id], self._async_on_vacuum_state
@@ -169,6 +191,7 @@ class RoomQueueManager:
     def async_unload(self) -> None:
         """Stop following the vacuum."""
         self._cancel_timers()
+        self._stop_tick()
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
@@ -272,6 +295,103 @@ class RoomQueueManager:
         return areas
 
     # ------------------------------------------------------------------
+    # How long rooms take
+
+    @property
+    def typical_durations(self) -> dict[str, int]:
+        """How long each room usually takes (seconds, median of its runs)."""
+        return {
+            area: round(statistics.median(samples))
+            for area, samples in self.durations.items()
+            if samples
+        }
+
+    def estimate(self, area_id: str) -> float | None:
+        """How long a room will take; a room never measured counts as typical."""
+        typical = self.typical_durations
+        if area_id in typical:
+            return typical[area_id]
+        return statistics.median(typical.values()) if typical else None
+
+    @property
+    def estimated_finish(self) -> datetime | None:
+        """When the queue will be done, while the vacuum is cleaning."""
+        if self.status != QueueStatus.RUNNING or self.current is None:
+            return None
+        if (current := self.estimate(self.current)) is None:
+            return None
+        now = dt_util.utcnow()
+        started = self._room_started_at() or now
+        # A room that takes longer than usual is assumed done any moment.
+        finish = max(started + timedelta(seconds=current), now)
+        for area_id in self.queue:
+            finish += timedelta(seconds=self.estimate(area_id) or 0)
+        return finish.replace(microsecond=0)
+
+    @property
+    def waiting_to_resume(self) -> bool:
+        """Whether a room that ended early waits for the vacuum to go on."""
+        return self._held_since is not None
+
+    def _ended_early(self, area_id: str) -> bool:
+        """Whether the vacuum leaves the room well before its usual time."""
+        samples = self.durations.get(area_id, [])
+        started = self._room_started_at()
+        if (
+            self.early_finish <= 0
+            or len(samples) < EARLY_FINISH_MIN_SAMPLES
+            or started is None
+        ):
+            return False
+        elapsed = (dt_util.utcnow() - started).total_seconds()
+        return elapsed < self.early_finish * statistics.median(samples)
+
+    def _room_started_at(self) -> datetime | None:
+        return dt_util.parse_datetime(self.room_started) if self.room_started else None
+
+    def _record_duration(self, area_id: str, finished: datetime) -> None:
+        if (started := self._room_started_at()) is None:
+            return
+        seconds = round((finished - started).total_seconds())
+        if seconds < MIN_DURATION_SECONDS:
+            return
+        samples = [*self.durations.get(area_id, []), seconds][-DURATION_SAMPLES:]
+        self.durations = {**self.durations, area_id: samples}
+
+    def _mark_paused(self) -> None:
+        if self._paused_at is None:
+            self._paused_at = dt_util.utcnow()
+
+    def _mark_resumed(self) -> None:
+        """Leave the pause out of the room's time."""
+        if self._paused_at is None:
+            return
+        if (started := self._room_started_at()) is not None:
+            pause = dt_util.utcnow() - self._paused_at
+            self.room_started = (started + pause).isoformat()
+        self._paused_at = None
+
+    @callback
+    def _update_tick(self) -> None:
+        """Refresh the estimate every minute while it may change by itself."""
+        if self.status == QueueStatus.RUNNING:
+            if self._unsub_tick is None:
+                self._unsub_tick = async_track_time_interval(
+                    self.hass, self._async_tick, timedelta(minutes=1)
+                )
+        else:
+            self._stop_tick()
+
+    @callback
+    def _async_tick(self, _now: datetime) -> None:
+        self._notify()
+
+    def _stop_tick(self) -> None:
+        if self._unsub_tick is not None:
+            self._unsub_tick()
+            self._unsub_tick = None
+
+    # ------------------------------------------------------------------
     # Queue editing - allowed at any time
 
     async def async_set_queue(self, areas: list[str]) -> None:
@@ -329,6 +449,7 @@ class RoomQueueManager:
         if self.status == QueueStatus.PAUSED and self.current is not None:
             await self._async_vacuum_service("start")
             self.status = QueueStatus.RUNNING
+            self._mark_resumed()
             self._changed()
             return
         if self.current is not None:
@@ -348,7 +469,9 @@ class RoomQueueManager:
         if self.status != QueueStatus.RUNNING:
             return
         await self._async_vacuum_service("pause")
+        self._cancel_hold()
         self.status = QueueStatus.PAUSED
+        self._mark_paused()
         self._changed()
 
     async def async_skip(self) -> None:
@@ -384,6 +507,8 @@ class RoomQueueManager:
         self.current = area_id
         self.status = QueueStatus.RUNNING
         self.error = None
+        self.room_started = dt_util.utcnow().isoformat()
+        self._paused_at = None
         self._seen_cleaning = False
         self._in_grace = True
         self._unsub_grace = async_call_later(
@@ -501,32 +626,48 @@ class RoomQueueManager:
         if self.current is None:
             return
         if activity == VacuumActivity.CLEANING:
+            if self._held_since is not None:
+                _LOGGER.debug(
+                    "%s goes on cleaning %s", self.vacuum_entity_id, self.current
+                )
+                self._cancel_hold()
             self._seen_cleaning = True
             self._cancel_timeout()
             if self.status in (QueueStatus.PAUSED, QueueStatus.ERROR):
                 # Resumed in the vendor app or on the robot itself.
                 self.status = QueueStatus.RUNNING
                 self.error = None
+            self._mark_resumed()
             self._changed()
         elif activity == VacuumActivity.PAUSED:
             if self.status == QueueStatus.RUNNING and self._seen_cleaning:
+                self._cancel_hold()
                 self.status = QueueStatus.PAUSED
+                self._mark_paused()
                 self._changed()
         elif activity == VacuumActivity.ERROR:
             if self.status in (QueueStatus.RUNNING, QueueStatus.PAUSED):
+                self._cancel_hold()
                 self.status = QueueStatus.ERROR
                 self.error = QueueError.VACUUM_ERROR
+                self._mark_paused()
                 self._changed()
         elif activity in _FINISHED_ACTIVITIES:
             self._async_handle_finished(activity)
 
     @callback
     def _async_handle_finished(self, activity: str) -> None:
+        if self._held_since is not None:
+            # Driving to the dock and washing: the hold decides.
+            return
         if (
             self.status == QueueStatus.RUNNING
             and self._seen_cleaning
             and not self._in_grace
         ):
+            if self.current is not None and self._ended_early(self.current):
+                self._hold()
+                return
             self.hass.async_create_task(
                 self._async_room_finished(activity), eager_start=True
             )
@@ -539,12 +680,51 @@ class RoomQueueManager:
             self._cancel_timers()
             self._changed()
 
-    async def _async_room_finished(self, activity: str) -> None:
+    @callback
+    def _hold(self) -> None:
+        """Wait whether the vacuum goes on with the room it left early."""
+        _LOGGER.info(
+            "%s left %s early, waiting whether it goes on (washing the mops?)",
+            self.vacuum_entity_id,
+            self.current,
+        )
+        self._held_since = dt_util.utcnow()
+        # The wash does not count as time in the room.
+        self._mark_paused()
+        self._unsub_hold = async_call_later(
+            self.hass, self.start_timeout, self._async_hold_over
+        )
+        self._changed()
+
+    @callback
+    def _async_hold_over(self, _now: datetime) -> None:
+        """Finish the room after all: the vacuum did not go on with it."""
+        self._unsub_hold = None
+        held_since = self._held_since
+        self._held_since = None
+        self._paused_at = None
+        state = self.hass.states.get(self.vacuum_entity_id)
+        activity = state.state if state is not None else VacuumActivity.DOCKED
+        self.hass.async_create_task(
+            self._async_room_finished(activity, held_since), eager_start=True
+        )
+
+    def _cancel_hold(self) -> None:
+        if self._unsub_hold is not None:
+            self._unsub_hold()
+            self._unsub_hold = None
+        self._held_since = None
+
+    async def _async_room_finished(
+        self, activity: str, finished_at: datetime | None = None
+    ) -> None:
         if self.current is not None:
             self.done = [*self.done, self.current]
-            finished = dt_util.utcnow().isoformat()
+            now = finished_at or dt_util.utcnow()
+            finished = now.isoformat()
             self.done_at = [*self.done_at, finished]
             self.last_cleaned = {**self.last_cleaned, self.current: finished}
+            self._record_duration(self.current, now)
         if self.queue:
             try:
                 await self._async_dispatch(self.queue.pop(0))
@@ -600,6 +780,7 @@ class RoomQueueManager:
 
     def _cancel_timers(self) -> None:
         self._cancel_timeout()
+        self._cancel_hold()
         if self._unsub_grace is not None:
             self._unsub_grace()
             self._unsub_grace = None
@@ -610,6 +791,10 @@ class RoomQueueManager:
 
     @callback
     def _changed(self) -> None:
+        if self.current is None:
+            self.room_started = None
+            self._paused_at = None
+        self._update_tick()
         self._store.async_delay_save(self._data_to_save, 1)
         self._notify()
 
@@ -627,6 +812,8 @@ class RoomQueueManager:
             "run_started": self.run_started,
             "previous_run": self.previous_run,
             "last_cleaned": self.last_cleaned,
+            "room_started": self.room_started,
+            "durations": self.durations,
             "status": self.status,
             "error": self.error,
         }
@@ -648,6 +835,18 @@ class RoomQueueManager:
             if isinstance(last, dict)
             else self._last_cleaned_from_history()
         )
+        durations = data.get("durations")
+        self.durations = (
+            {
+                str(area): [int(s) for s in samples if isinstance(s, int | float)]
+                for area, samples in durations.items()
+                if isinstance(samples, list)
+            }
+            if isinstance(durations, dict)
+            else {}
+        )
+        started = data.get("room_started")
+        self.room_started = started if isinstance(started, str) else None
         try:
             self.status = QueueStatus(data.get("status", QueueStatus.IDLE))
         except ValueError:
@@ -658,7 +857,11 @@ class RoomQueueManager:
         if self.current is None:
             self.status = QueueStatus.IDLE
             self.error = None
+            self.room_started = None
             return
+        if self.status in (QueueStatus.PAUSED, QueueStatus.ERROR):
+            # How long it was paused before the restart is unknown.
+            self._mark_paused()
         state = self.hass.states.get(self.vacuum_entity_id)
         activity = state.state if state is not None else None
         if self.status == QueueStatus.RUNNING:
@@ -668,12 +871,14 @@ class RoomQueueManager:
                 self._seen_cleaning = True
             elif activity == VacuumActivity.PAUSED:
                 self.status = QueueStatus.PAUSED
+                self._mark_paused()
             else:
                 # The vacuum stopped while Home Assistant was down; we
                 # cannot know whether the room was finished.
                 self.queue = [self.current, *self.queue]
                 self.current = None
                 self.status = QueueStatus.IDLE
+                self.room_started = None
 
 
 @callback

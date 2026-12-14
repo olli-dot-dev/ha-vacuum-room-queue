@@ -12,6 +12,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.vacuum_room_queue import config_flow
 from custom_components.vacuum_room_queue.const import (
     CONF_AREAS,
+    CONF_EARLY_FINISH,
     CONF_METHOD,
     CONF_SCRIPT,
     CONF_START_TIMEOUT,
@@ -97,7 +98,12 @@ async def test_options_flow(
     assert result["errors"] == {CONF_AREAS: "no_areas"}
     result = await hass.config_entries.options.async_configure(
         result["flow_id"],
-        {CONF_SCRIPT: "script.x", CONF_AREAS: [areas["Bath"]], CONF_START_TIMEOUT: 15},
+        {
+            CONF_SCRIPT: "script.x",
+            CONF_AREAS: [areas["Bath"]],
+            CONF_START_TIMEOUT: 15,
+            CONF_EARLY_FINISH: 50,
+        },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
@@ -106,9 +112,11 @@ async def test_options_flow(
         CONF_SCRIPT: "script.x",
         CONF_AREAS: [areas["Bath"]],
         CONF_START_TIMEOUT: 15,
+        CONF_EARLY_FINISH: 50,
     }
     # The entry was reloaded with the new rooms.
     assert loaded.runtime_data.configured_areas == [areas["Bath"]]
+    assert loaded.runtime_data.early_finish == 0.5
 
 
 def _clear_mapping(hass: HomeAssistant) -> None:

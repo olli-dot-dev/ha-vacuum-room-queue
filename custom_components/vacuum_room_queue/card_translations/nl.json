@@ -33,5 +33,9 @@
   "fan_speed": "Zuigkracht",
   "editor_hide_vacuum_status": "Accu en zuigkracht verbergen",
   "editor_status_entities": "Extra status-entiteiten",
-  "editor_status_entities_helper": "Worden als chips onder de titel getoond; tik voor details."
+  "editor_status_entities_helper": "Worden als chips onder de titel getoond; tik voor details.",
+  "eta": "klaar rond {time}",
+  "typical": "Duurt meestal ongeveer {duration}",
+  "remaining": "Nog ongeveer {duration}",
+  "waiting_to_resume": "Te vroeg klaar – wacht of de stofzuiger hier verder gaat (mops wassen?)."
 }

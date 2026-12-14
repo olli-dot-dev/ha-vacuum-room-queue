@@ -9,7 +9,9 @@
           "paused": "mdi:pause-circle-outline",
           "error": "mdi:robot-vacuum-alert"
         }
-      }
+      },
+      "estimated_finish": { "default": "mdi:timer-sand" },
+      "estimated_finish_without_device": { "default": "mdi:timer-sand" }
     }
   },
   "services": {
