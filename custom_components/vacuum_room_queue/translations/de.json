@@ -69,12 +69,18 @@
         "data": {
           "areas": "Nur diese Räume anbieten (optional)",
           "start_timeout": "Wartezeit bis zum Start",
-          "early_finish": "Raum zu früh fertig"
+          "early_finish": "Raum zu früh fertig",
+          "dock_every": "Zwischenstopp an der Station alle",
+          "area_sensor": "Sensor für die gereinigte Fläche",
+          "dock_sensor": "Sensor für den Stationsstatus (optional)"
         },
         "data_description": {
           "areas": "In der Reihenfolge auswählen, in der die Karte sie zeigen soll. Leer lassen = alle. Ein Raum fehlt? Saugroboter-Entität → Einstellungen → Bereiche den Segmenten zuordnen.",
           "start_timeout": "So lange darf der Roboter nach dem Befehl brauchen, bis er zu saugen beginnt, bevor die Karte „hat nicht angefangen“ meldet. Stationen, die erst die Mopps waschen oder trocknen, brauchen dafür einige Minuten.",
-          "early_finish": "Verlässt der Roboter einen Raum nach weniger als diesem Anteil seiner üblichen Dauer, fährt er vermutlich nur zum Mopp-Waschen. Der nächste Raum wartet dann, bis er weiterreinigt (höchstens die Wartezeit bis zum Start). Braucht 2 gemessene Durchgänge des Raums. 0 schaltet das ab."
+          "early_finish": "Verlässt der Roboter einen Raum nach weniger als diesem Anteil seiner üblichen Dauer, fährt er vermutlich nur zum Mopp-Waschen. Der nächste Raum wartet dann, bis er weiterreinigt (höchstens die Wartezeit bis zum Start). Braucht 2 gemessene Durchgänge des Raums. 0 schaltet das ab.",
+          "dock_every": "Viele Roboter waschen ihre Mopps „alle X m²“ nur innerhalb eines Reinigungsauftrags – hier ist aber jeder Raum ein eigener Auftrag, also wird während eines Laufs nie gewaschen. Nach so viel gereinigter Fläche fährt der Roboter zuerst zur Station, der nächste Raum folgt, wenn die Station fertig ist. Höchstens so groß wählen wie das Waschintervall in der App des Roboters. 0 schaltet das aus.",
+          "area_sensor": "Der Sensor des Roboters für die Fläche des aktuellen Reinigungsauftrags (Valetudo: „Current statistics area“). Nötig für den Zwischenstopp.",
+          "dock_sensor": "Zeigt, wann die Station beschäftigt ist (Valetudo: „Dock status“). Der nächste Raum geht raus, sobald sie nicht mehr wäscht oder absaugt – solange die Station wäscht, ignoriert der Roboter neue Räume. Ohne diesen Sensor wartet er 7 Minuten an der Station."
         }
       },
       "rooms_script": {
@@ -84,11 +90,17 @@
           "script": "Skript",
           "areas": "Räume",
           "start_timeout": "Wartezeit bis zum Start",
-          "early_finish": "Raum zu früh fertig"
+          "early_finish": "Raum zu früh fertig",
+          "dock_every": "Zwischenstopp an der Station alle",
+          "area_sensor": "Sensor für die gereinigte Fläche",
+          "dock_sensor": "Sensor für den Stationsstatus (optional)"
         },
         "data_description": {
           "start_timeout": "So lange darf der Roboter nach dem Befehl brauchen, bis er zu saugen beginnt, bevor die Karte „hat nicht angefangen“ meldet. Stationen, die erst die Mopps waschen oder trocknen, brauchen dafür einige Minuten.",
-          "early_finish": "Verlässt der Roboter einen Raum nach weniger als diesem Anteil seiner üblichen Dauer, fährt er vermutlich nur zum Mopp-Waschen. Der nächste Raum wartet dann, bis er weiterreinigt (höchstens die Wartezeit bis zum Start). Braucht 2 gemessene Durchgänge des Raums. 0 schaltet das ab."
+          "early_finish": "Verlässt der Roboter einen Raum nach weniger als diesem Anteil seiner üblichen Dauer, fährt er vermutlich nur zum Mopp-Waschen. Der nächste Raum wartet dann, bis er weiterreinigt (höchstens die Wartezeit bis zum Start). Braucht 2 gemessene Durchgänge des Raums. 0 schaltet das ab.",
+          "dock_every": "Viele Roboter waschen ihre Mopps „alle X m²“ nur innerhalb eines Reinigungsauftrags – hier ist aber jeder Raum ein eigener Auftrag, also wird während eines Laufs nie gewaschen. Nach so viel gereinigter Fläche fährt der Roboter zuerst zur Station, der nächste Raum folgt, wenn die Station fertig ist. Höchstens so groß wählen wie das Waschintervall in der App des Roboters. 0 schaltet das aus.",
+          "area_sensor": "Der Sensor des Roboters für die Fläche des aktuellen Reinigungsauftrags (Valetudo: „Current statistics area“). Nötig für den Zwischenstopp.",
+          "dock_sensor": "Zeigt, wann die Station beschäftigt ist (Valetudo: „Dock status“). Der nächste Raum geht raus, sobald sie nicht mehr wäscht oder absaugt – solange die Station wäscht, ignoriert der Roboter neue Räume. Ohne diesen Sensor wartet er 7 Minuten an der Station."
         }
       },
       "mapping_missing": {
@@ -110,7 +122,8 @@
     },
     "error": {
       "no_areas": "Mindestens einen Raum auswählen.",
-      "unmapped_areas": "Keinem Segment des Saugroboters zugeordnet: {areas}. Erst zuordnen (Saugroboter-Entität → Einstellungen) oder hier entfernen."
+      "unmapped_areas": "Keinem Segment des Saugroboters zugeordnet: {areas}. Erst zuordnen (Saugroboter-Entität → Einstellungen) oder hier entfernen.",
+      "area_sensor_required": "Wähle den Sensor für die gereinigte Fläche oder stelle den Zwischenstopp auf 0."
     }
   },
   "selector": {

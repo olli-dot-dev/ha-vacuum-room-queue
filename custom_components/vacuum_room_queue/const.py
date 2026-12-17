@@ -13,6 +13,9 @@ CONF_SCRIPT: Final = "script"
 CONF_AREAS: Final = "areas"
 CONF_START_TIMEOUT: Final = "start_timeout"
 CONF_EARLY_FINISH: Final = "early_finish"
+CONF_DOCK_EVERY: Final = "dock_every"
+CONF_AREA_SENSOR: Final = "area_sensor"
+CONF_DOCK_SENSOR: Final = "dock_sensor"
 
 METHOD_CLEAN_AREA: Final = "clean_area"
 METHOD_SCRIPT: Final = "script"
@@ -56,6 +59,28 @@ DURATION_SAMPLES: Final = 5
 DEFAULT_EARLY_FINISH_PERCENT: Final = 60
 EARLY_FINISH_RANGE_PERCENT: Final = (0, 95)
 EARLY_FINISH_MIN_SAMPLES: Final = 2
+# A vacuum that pauses by itself and heads for the dock within this many
+# seconds interrupts the room to wash or refill its mops (Valetudo/Dreame:
+# "paused" for about a second, then "returning"). It goes on with the same
+# room afterwards, so the queue waits for it (at most the start timeout).
+WASH_BREAK_SECONDS: Final = 15
+# Stop at the dock between two rooms after this much cleaned area (m²), so
+# the station can wash the mops, refill water or empty the bin. Many robots
+# count their own "wash every X m²" per cleaning job, and every room is a job
+# of its own here, so without this they never wash during a run. 0 = off.
+DEFAULT_DOCK_EVERY: Final = 0
+DOCK_EVERY_RANGE: Final = (0, 500)
+# Once docked, the next room is sent when the station is done: when the
+# station sensor no longer reports one of these states, or - without such a
+# sensor - after a fixed time. A robot ignores rooms sent while its station
+# still washes. A station that stays busy longer than the maximum is not
+# waited for any more.
+DOCK_BUSY_STATES: Final = frozenset(
+    {"cleaning", "washing", "emptying", "filling", "draining", "busy"}
+)
+DOCK_SETTLE_SECONDS: Final = 20
+DOCK_WAIT_SECONDS: Final = 7 * 60
+DOCK_MAX_WAIT_SECONDS: Final = 20 * 60
 # Shorter "rooms" are no measurement, e.g. a room the vacuum gave up on.
 MIN_DURATION_SECONDS: Final = 60
 

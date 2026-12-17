@@ -8,7 +8,7 @@ from typing import Any
 import pytest
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import Context, HomeAssistant, ServiceCall
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
@@ -18,7 +18,10 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.vacuum_room_queue.const import (
+    CONF_AREA_SENSOR,
     CONF_AREAS,
+    CONF_DOCK_EVERY,
+    CONF_DOCK_SENSOR,
     CONF_EARLY_FINISH,
     CONF_METHOD,
     CONF_SCRIPT,
@@ -26,6 +29,8 @@ from custom_components.vacuum_room_queue.const import (
     CONF_VACUUM,
     DEFAULT_START_TIMEOUT_MINUTES,
     DISPATCH_GRACE_SECONDS,
+    DOCK_SETTLE_SECONDS,
+    DOCK_WAIT_SECONDS,
     DOMAIN,
     METHOD_SCRIPT,
 )
@@ -210,11 +215,16 @@ async def test_pause_resume_and_vacuum_error(
 
 @pytest.mark.usefixtures("loaded")
 async def test_docked_while_paused_ends_the_run(
-    hass: HomeAssistant, vacuum: Vacuum, areas: dict[str, str]
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    areas: dict[str, str],
+    freezer: FrozenDateTimeFactory,
 ) -> None:
     await call(hass, "start", areas=[areas["Kitchen"], areas["Hall"]])
     await report(hass, vacuum, "cleaning")
     await report(hass, vacuum, "paused")
+    # Paused in the app for a while, then sent home there.
+    await _pass(hass, freezer, 1)
     await report(hass, vacuum, "returning")
     assert status(hass) == "paused"
     await report(hass, vacuum, "docked")
@@ -1018,3 +1028,404 @@ async def test_no_waiting_when_off_or_not_measured_enough(
     await report(hass, vacuum, "returning")
     assert attrs(hass)["waiting_to_resume"] is False
     assert vacuum.cleaned()[-1] == hall
+
+
+# ----------------------------------------------------------------------
+# Mop wash in the middle of a room (Valetudo/Dreame: "paused" for a second,
+# then "returning" to the dock, then on with the same room)
+
+
+async def _wash_break(hass: HomeAssistant, vacuum: Vacuum) -> None:
+    await report(hass, vacuum, "paused")
+    await report(hass, vacuum, "returning")
+    await report(hass, vacuum, "docked")
+
+
+@pytest.mark.usefixtures("loaded")
+async def test_wash_break_keeps_the_room(
+    hass: HomeAssistant, vacuum: Vacuum, areas: dict[str, str]
+) -> None:
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, hall])
+    await report(hass, vacuum, "cleaning")
+    await wait(hass, DISPATCH_GRACE_SECONDS + 1)
+
+    await _wash_break(hass, vacuum)
+    assert status(hass) == "running"
+    assert attrs(hass)["current_area"] == kitchen
+    assert attrs(hass)["queue"] == [hall]
+    assert attrs(hass)["waiting_to_resume"] is True
+    assert vacuum.cleaned() == [kitchen]
+
+    await report(hass, vacuum, "cleaning")
+    assert attrs(hass)["waiting_to_resume"] is False
+    await report(hass, vacuum, "returning")
+    assert vacuum.cleaned() == [kitchen, hall]
+    assert attrs(hass)["done"] == [kitchen]
+
+
+@pytest.mark.usefixtures("loaded")
+async def test_wash_break_without_going_on_ends_the_run(
+    hass: HomeAssistant, vacuum: Vacuum, areas: dict[str, str]
+) -> None:
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, hall])
+    await report(hass, vacuum, "cleaning")
+    await _wash_break(hass, vacuum)
+    await wait(hass, START_TIMEOUT_SECONDS + 1)
+    assert status(hass) == "idle"
+    assert attrs(hass)["waiting_to_resume"] is False
+    assert attrs(hass)["queue"] == [kitchen, hall]
+    assert attrs(hass)["done"] == []
+    assert vacuum.cleaned() == [kitchen]
+
+
+@pytest.mark.usefixtures("loaded")
+async def test_pause_from_the_card_is_no_wash_break(
+    hass: HomeAssistant, vacuum: Vacuum, areas: dict[str, str]
+) -> None:
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, hall])
+    await report(hass, vacuum, "cleaning")
+    await call(hass, "pause")
+    await _wash_break(hass, vacuum)
+    assert status(hass) == "idle"
+    assert attrs(hass)["queue"] == [kitchen, hall]
+
+
+# ----------------------------------------------------------------------
+# Stop at the dock every X m²
+
+AREA_SENSOR = "sensor.robot_area"
+DOCK_SENSOR = "sensor.robot_dock"
+
+
+def _area(hass: HomeAssistant, square_meters: float, unit: str = "m²") -> None:
+    value = square_meters * 10000 if unit == "cm²" else square_meters
+    hass.states.async_set(AREA_SENSOR, str(value), {"unit_of_measurement": unit})
+
+
+async def _dock(hass: HomeAssistant, state: str) -> None:
+    hass.states.async_set(DOCK_SENSOR, state)
+    await hass.async_block_till_done()
+
+
+async def _setup_dock_stop(
+    hass: HomeAssistant, entry: MockConfigEntry, *, dock_sensor: bool = True
+) -> None:
+    options = {**entry.options, CONF_DOCK_EVERY: 10, CONF_AREA_SENSOR: AREA_SENSOR}
+    if dock_sensor:
+        options[CONF_DOCK_SENSOR] = DOCK_SENSOR
+    hass.config_entries.async_update_entry(entry, options=options)
+    _area(hass, 0)
+    hass.states.async_set(DOCK_SENSOR, "idle")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def _room(hass: HomeAssistant, vacuum: Vacuum, square_meters: float) -> None:
+    """The vacuum cleans the room it was sent to: a new job, from 0 m²."""
+    _area(hass, 0, "cm²")
+    await report(hass, vacuum, "cleaning")
+    await wait(hass, DISPATCH_GRACE_SECONDS + 1)
+    _area(hass, square_meters, "cm²")
+    await report(hass, vacuum, "returning")
+
+
+async def test_stop_at_the_dock_after_the_set_area(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await _setup_dock_stop(hass, entry)
+    kitchen, living, hall = areas["Kitchen"], areas["Living"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, living, hall])
+
+    await _room(hass, vacuum, 6)
+    assert attrs(hass)["area_since_dock"] == 6
+    assert vacuum.cleaned() == [kitchen, living]
+
+    await _room(hass, vacuum, 5)
+    # 11 m² since the dock: the hall waits until the mops are washed.
+    assert attrs(hass)["docking"] is True
+    assert attrs(hass)["current_area"] is None
+    assert attrs(hass)["queue"] == [hall]
+    assert attrs(hass)["done"] == [kitchen, living]
+    assert status(hass) == "running"
+    assert vacuum.cleaned() == [kitchen, living]
+    # It is on its way already.
+    assert vacuum.calls["return_to_base"] == []
+
+    await report(hass, vacuum, "docked")
+    assert attrs(hass)["area_since_dock"] == 0
+    await _dock(hass, "cleaning")
+    await _pass(hass, freezer, 3)
+    # Sent while the station washes, the room would be ignored.
+    assert vacuum.cleaned() == [kitchen, living]
+
+    await _dock(hass, "drying")
+    assert attrs(hass)["docking"] is False
+    assert attrs(hass)["current_area"] == hall
+    assert vacuum.cleaned() == [kitchen, living, hall]
+
+
+async def test_stop_at_the_dock_without_station_sensor(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await _setup_dock_stop(hass, entry, dock_sensor=False)
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, hall])
+    await report(hass, vacuum, "cleaning")
+    await wait(hass, DISPATCH_GRACE_SECONDS + 1)
+    _area(hass, 12)
+    # This one stops where it is: it is sent home.
+    await report(hass, vacuum, "idle")
+    assert attrs(hass)["docking"] is True
+    assert len(vacuum.calls["return_to_base"]) == 1
+
+    await report(hass, vacuum, "docked")
+    await _pass(hass, freezer, DOCK_WAIT_SECONDS / 60 - 1)
+    assert vacuum.cleaned() == [kitchen]
+    await _pass(hass, freezer, 1)
+    assert vacuum.cleaned() == [kitchen, hall]
+
+
+async def test_station_that_settles_quickly(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await _setup_dock_stop(hass, entry)
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, hall])
+    await _room(hass, vacuum, 10)
+    await report(hass, vacuum, "docked")
+    # The station sensor may lag behind: give it a moment first.
+    await _pass(hass, freezer, 0.1)
+    assert vacuum.cleaned() == [kitchen]
+    await _pass(hass, freezer, DOCK_SETTLE_SECONDS / 60)
+    assert vacuum.cleaned() == [kitchen, hall]
+
+
+async def test_wash_break_counts_as_a_dock_visit(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+) -> None:
+    await _setup_dock_stop(hass, entry)
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, hall])
+    await report(hass, vacuum, "cleaning")
+    await wait(hass, DISPATCH_GRACE_SECONDS + 1)
+    _area(hass, 8)
+    await _wash_break(hass, vacuum)
+    await report(hass, vacuum, "cleaning")
+    _area(hass, 14)
+    await report(hass, vacuum, "returning")
+    # Only the 6 m² after the wash count.
+    assert attrs(hass)["area_since_dock"] == 6
+    assert attrs(hass)["docking"] is False
+    assert vacuum.cleaned() == [kitchen, hall]
+
+
+async def test_skip_stop_and_clear_while_at_the_dock(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+) -> None:
+    await _setup_dock_stop(hass, entry)
+    kitchen, living, hall = areas["Kitchen"], areas["Living"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, living, hall])
+    await _room(hass, vacuum, 10)
+    assert attrs(hass)["docking"] is True
+    await call(hass, "skip")
+    assert attrs(hass)["docking"] is False
+    assert vacuum.cleaned() == [kitchen, living]
+
+    await _room(hass, vacuum, 10)
+    assert attrs(hass)["docking"] is True
+    await call(hass, "pause")
+    assert status(hass) == "paused"
+    assert attrs(hass)["docking"] is False
+    await call(hass, "start")
+    assert vacuum.cleaned() == [kitchen, living, hall]
+    # Still the same run.
+    assert attrs(hass)["done"] == [kitchen, living]
+
+    await call(hass, "add_area", area_id=kitchen)
+    await _room(hass, vacuum, 10)
+    assert attrs(hass)["docking"] is True
+    await call(hass, "clear")
+    assert status(hass) == "idle"
+    assert attrs(hass)["docking"] is False
+
+
+async def test_stop_at_the_dock_ended_from_elsewhere(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+) -> None:
+    await _setup_dock_stop(hass, entry)
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, hall])
+    await _room(hass, vacuum, 10)
+    await hass.services.async_call(
+        "vacuum", "stop", {"entity_id": VACUUM}, blocking=True
+    )
+    await hass.async_block_till_done()
+    assert status(hass) == "idle"
+    assert attrs(hass)["docking"] is False
+    assert attrs(hass)["queue"] == [hall]
+
+
+async def test_stop_at_the_dock_off_without_area_sensor(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+) -> None:
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, CONF_DOCK_EVERY: 1}
+    )
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, hall])
+    await _room(hass, vacuum, 50)
+    assert attrs(hass)["docking"] is False
+    assert vacuum.cleaned() == [kitchen, hall]
+
+
+@pytest.mark.parametrize(
+    ("state", "unit"),
+    [("unavailable", "m²"), ("unknown", "m²"), ("abc", "m²"), ("12", "furlong")],
+)
+async def test_unusable_area_sensor_counts_nothing(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+    state: str,
+    unit: str,
+) -> None:
+    await _setup_dock_stop(hass, entry)
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, hall])
+    await report(hass, vacuum, "cleaning")
+    await wait(hass, DISPATCH_GRACE_SECONDS + 1)
+    hass.states.async_set(AREA_SENSOR, state, {"unit_of_measurement": unit})
+    await report(hass, vacuum, "returning")
+    assert attrs(hass)["area_since_dock"] == 0
+    assert vacuum.cleaned() == [kitchen, hall]
+
+
+async def test_area_sensor_without_unit_is_square_meters(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+) -> None:
+    await _setup_dock_stop(hass, entry)
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, hall])
+    await report(hass, vacuum, "cleaning")
+    await wait(hass, DISPATCH_GRACE_SECONDS + 1)
+    hass.states.async_set(AREA_SENSOR, "4")
+    # Already docked when the room is done: the stop starts right there.
+    hass.states.async_set(AREA_SENSOR, "12")
+    await report(hass, vacuum, "docked")
+    assert attrs(hass)["docking"] is True
+    assert vacuum.calls["return_to_base"] == []
+    await _dock(hass, "idle")
+
+
+async def test_vacuum_trouble_on_the_way_to_the_dock(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+) -> None:
+    await _setup_dock_stop(hass, entry)
+    kitchen, living, hall = areas["Kitchen"], areas["Living"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, living, hall])
+    await _room(hass, vacuum, 10)
+    # Never gets there: the next room goes out after the start timeout.
+    await wait(hass, START_TIMEOUT_SECONDS + 1)
+    assert attrs(hass)["docking"] is False
+    assert vacuum.cleaned() == [kitchen, living]
+
+    await _room(hass, vacuum, 10)
+    await report(hass, vacuum, "error")
+    assert status(hass) == "error"
+    assert attrs(hass)["error"] == "vacuum_error"
+    assert attrs(hass)["docking"] is False
+    # Retry goes on with the run.
+    await call(hass, "start")
+    assert vacuum.cleaned() == [kitchen, living, hall]
+    assert attrs(hass)["done"] == [kitchen, living]
+
+
+async def test_queue_emptied_while_at_the_dock(
+    hass: HomeAssistant,
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+    areas: dict[str, str],
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    await _setup_dock_stop(hass, entry)
+    kitchen, hall = areas["Kitchen"], areas["Hall"]
+    await call(hass, "start", areas=[kitchen, hall])
+    await _room(hass, vacuum, 10)
+    await call(hass, "remove_area", area_id=hall)
+    await report(hass, vacuum, "docked")
+    await _pass(hass, freezer, 1)
+    assert status(hass) == "idle"
+    assert attrs(hass)["docking"] is False
+    assert vacuum.cleaned() == [kitchen]
+
+
+@pytest.mark.usefixtures("loaded")
+async def test_failing_pause_keeps_running(
+    hass: HomeAssistant, vacuum: Vacuum, areas: dict[str, str]
+) -> None:
+    await call(hass, "start", areas=[areas["Kitchen"]])
+    await report(hass, vacuum, "cleaning")
+
+    async def fail(call: ServiceCall) -> None:
+        raise HomeAssistantError("offline")
+
+    hass.services.async_register("vacuum", "pause", fail)
+    with pytest.raises(HomeAssistantError):
+        await call(hass, "pause")
+    assert status(hass) == "running"
+
+
+async def test_area_since_dock_survives_restart(
+    hass: HomeAssistant,
+    hass_storage: dict[str, Any],
+    vacuum: Vacuum,
+    entry: MockConfigEntry,
+) -> None:
+    key = f"{DOMAIN}.{entry.entry_id}"
+    hass_storage[key] = {
+        "version": 1,
+        "key": key,
+        "data": {"queue": [], "current": None, "area_since_dock": 7.5},
+    }
+    await _setup_dock_stop(hass, entry)
+    assert attrs(hass)["area_since_dock"] == 7.5
+    # Back at the dock: washed.
+    await report(hass, vacuum, "cleaning")
+    await report(hass, vacuum, "docked")
+    assert attrs(hass)["area_since_dock"] == 0

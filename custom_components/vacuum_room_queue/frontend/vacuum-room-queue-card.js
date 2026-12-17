@@ -452,6 +452,7 @@ class VacuumRoomQueueCard extends HTMLElement {
       attrs.room_started,
       attrs.estimated_finish,
       attrs.waiting_to_resume,
+      attrs.docking,
       Math.floor(Date.now() / 60000), // keeps "5 min ago" current
       attrs.error,
       vacuum?.state,
@@ -540,7 +541,15 @@ class VacuumRoomQueueCard extends HTMLElement {
                  <button class="icon-btn" data-action="skip" title="${escapeHtml(this._t("skip"))}" aria-label="${escapeHtml(this._t("skip"))}">${icon("skip-next")}</button>
                </div>
                ${attrs.waiting_to_resume ? `<div class="hint">${escapeHtml(this._t("waiting_to_resume"))}</div>` : ""}`
-            : ""
+            : attrs.docking
+              ? `<div class="label">${escapeHtml(this._t("now"))}</div>
+               <div class="current ${escapeHtml(status)}">
+                 ${icon("home-import-outline")}
+                 <span class="room">${escapeHtml(this._t("docking"))}</span>
+                 <button class="icon-btn" data-action="skip" title="${escapeHtml(this._t("skip"))}" aria-label="${escapeHtml(this._t("skip"))}">${icon("skip-next")}</button>
+               </div>
+               <div class="hint">${escapeHtml(this._t("docking_hint"))}</div>`
+              : ""
         }
         <div class="label">${escapeHtml(this._t("next"))}</div>
         ${

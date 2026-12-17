@@ -76,6 +76,14 @@ area cleaning), Home Assistant 2026.11:
   without a detour to the dock.
 - Valetudo briefly reports `idle` on the next room, and `idle` then `returning` on
   "stop"; the integration handles both.
+- Valetudo's "wash the mops every X m²" counts per cleaning job – and every room is a
+  job of its own, so without the [stop at the dock](#options) the mops are never
+  washed during a run (seen: 43 m² without a wash at a 25 m² setting).
+- A mop wash in the middle of a room shows as `paused` for about a second, then
+  `returning`, `docked` while the station washes, and `cleaning` again for the same
+  room; the integration waits for it.
+- Rooms sent while the station washes the mops after docking are silently ignored;
+  while it dries them they are taken.
 
 ## Installation
 
@@ -136,7 +144,9 @@ Russian). Attributes:
 | `room_started` | when the current room was sent to the vacuum (moved on by pauses) |
 | `durations` | how long each room usually takes, in seconds (see [Estimated finish](#estimated-finish)) |
 | `estimated_finish` | when the queue will be done, while the vacuum is cleaning |
-| `waiting_to_resume` | `true` while a room left too early waits for the vacuum to go on (see [Options](#options)) |
+| `waiting_to_resume` | `true` while a room left for the dock (mop wash) waits for the vacuum to go on (see [Options](#options)) |
+| `docking` | `true` during a stop at the dock between two rooms (see [Options](#options)) |
+| `area_since_dock` | m² cleaned since the vacuum was last at the dock (with an area sensor) |
 | `vacuum_entity_id` | the vacuum |
 
 ### Estimated finish
@@ -170,6 +180,26 @@ cleans again within the wait for the start, it simply goes on with the room (the
 does not count as time in the room). If not, the room counts as done when it left,
 and the next room is sent – the vacuum then starts from the dock instead of driving
 on directly. This needs at least 2 measured runs of the room; 0 turns it off.
+
+**Mop wash in the middle of a room** is also recognised without measured runs: if the
+vacuum pauses *by itself* and heads for the dock within 15 seconds (Valetudo/Dreame:
+`paused` for a second, then `returning`), the room stays current and the queue waits
+the same way. If the vacuum does not go on within the wait for the start, the run
+ends and the room goes back to the front of the queue. A pause from the card or from
+Home Assistant is never taken for such a wash.
+
+**Stop at the dock every** (0–500 m², default 0 = off) with the **cleaned area sensor**
+and optionally the **station status sensor**: many robots wash their mops "every
+X m²" only within one cleaning job, and here every room is a job of its own – so they
+never wash during a run. With this option the integration adds up the area of the
+rooms (from the vacuum's area sensor, Valetudo: *Current statistics area*) and, once
+the set area is reached, lets the vacuum go to the dock before the next room (sending
+it home if it doesn't go by itself). At the dock it waits until the station sensor
+(Valetudo: *Dock status*) no longer reports `cleaning`, `washing`, `emptying` …
+– a vacuum ignores rooms sent while its station washes – or, without that sensor,
+7 minutes. The card shows "At the dock" with a skip button. Every visit at the dock,
+also a mop wash in the middle of a room, starts the count again. Set it to at most the
+wash interval in the vacuum's app. Both sensors are suggested from the vacuum's device.
 
 ### Rooms not mapped yet?
 
@@ -307,11 +337,12 @@ script:
   never the case.
 - Stop or dock **from the vendor app** during a run is taken for "room done" (see
   [Stopping](#stopping)).
-- Washing the mops **in the middle of a room** is only recognised by the room's
-  usual time (see *Room done too early* under [Options](#options)): not for rooms
-  measured less than twice, and not when the wash comes late in the room. Not yet
-  checked on a real vacuum. A restart of Home Assistant during such a wash ends the
-  run; the room goes back to the front of the queue.
+- Washing the mops **in the middle of a room** is recognised by a short pause of the
+  vacuum on its own (checked with Valetudo/Dreame) or by the room's usual time (see
+  [Options](#options)). A vacuum that goes straight from `cleaning` to `returning`
+  late in the room looks like a finished room. A restart of Home Assistant during such
+  a wash, or during a stop at the dock, ends the run; the room goes back to the front
+  of the queue.
 - Suction power, mopping etc. are still set on the vacuum or its entities; the
   integration only takes care of the order.
 
@@ -343,7 +374,10 @@ uv run ruff check . && uv run mypy
   `brand/icon.png` and `icon@2x.png` (needs Playwright).
 - `dev/fake_vacuum/` – a fake vacuum with area cleaning for a test instance
   (`vacuum: [{platform: fake_vacuum}]`), 70–150 s per room. `vacuum.send_command` with
-  `command: wash_mops` plays a mop wash in the middle of a room. Not shipped.
+  `command: wash_mops` plays a mop wash in the middle of a room like Valetudo does
+  (`paused`, `returning`, `docked`). It also keeps `sensor.fake_robi_area` and
+  `sensor.fake_robi_dock_status` and ignores rooms while its station washes, to try
+  the stop at the dock. Not shipped.
 
 ## Thanks
 

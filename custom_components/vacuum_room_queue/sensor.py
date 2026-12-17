@@ -99,6 +99,8 @@ class RoomQueueSensor(_QueueEntity):
             "durations": manager.typical_durations,
             "estimated_finish": _iso(manager.estimated_finish),
             "waiting_to_resume": manager.waiting_to_resume,
+            "docking": manager.docking,
+            "area_since_dock": manager.area_since_dock,
         }
 
 

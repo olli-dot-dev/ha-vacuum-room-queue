@@ -69,12 +69,18 @@
         "data": {
           "areas": "Only offer these rooms (optional)",
           "start_timeout": "Wait for the start",
-          "early_finish": "Room done too early"
+          "early_finish": "Room done too early",
+          "dock_every": "Stop at the dock every",
+          "area_sensor": "Cleaned area sensor",
+          "dock_sensor": "Station status sensor (optional)"
         },
         "data_description": {
           "areas": "Pick them in the order the card should show them. Leave empty for all. A room is missing? Vacuum entity → settings → map areas to segments.",
           "start_timeout": "How long the vacuum may take to start cleaning after it was sent to a room, before the card reports \"did not start\". Stations that wash or dry the mops first need a few minutes.",
-          "early_finish": "If the vacuum leaves a room after less than this share of its usual time, it probably only goes to wash its mops. The next room then waits until it goes on cleaning (at most the wait for the start). Needs 2 measured runs of the room. 0 turns this off."
+          "early_finish": "If the vacuum leaves a room after less than this share of its usual time, it probably only goes to wash its mops. The next room then waits until it goes on cleaning (at most the wait for the start). Needs 2 measured runs of the room. 0 turns this off.",
+          "dock_every": "Many robots wash their mops every X m² only within one cleaning job – and here every room is a job of its own, so they never wash during a run. After this much cleaned area the vacuum first goes to the dock, and the next room follows once the station is done. Set it to at most the wash interval in the vacuum's app. 0 turns this off.",
+          "area_sensor": "The vacuum's sensor for the area of the current cleaning job (Valetudo: \"Current statistics area\"). Needed for the stop at the dock.",
+          "dock_sensor": "Shows when the station is busy (Valetudo: \"Dock status\"). The next room is sent once it no longer washes or empties; a vacuum ignores rooms sent while its station washes. Without it the vacuum waits 7 minutes at the dock."
         }
       },
       "rooms_script": {
@@ -84,11 +90,17 @@
           "script": "Script",
           "areas": "Rooms",
           "start_timeout": "Wait for the start",
-          "early_finish": "Room done too early"
+          "early_finish": "Room done too early",
+          "dock_every": "Stop at the dock every",
+          "area_sensor": "Cleaned area sensor",
+          "dock_sensor": "Station status sensor (optional)"
         },
         "data_description": {
           "start_timeout": "How long the vacuum may take to start cleaning after it was sent to a room, before the card reports \"did not start\". Stations that wash or dry the mops first need a few minutes.",
-          "early_finish": "If the vacuum leaves a room after less than this share of its usual time, it probably only goes to wash its mops. The next room then waits until it goes on cleaning (at most the wait for the start). Needs 2 measured runs of the room. 0 turns this off."
+          "early_finish": "If the vacuum leaves a room after less than this share of its usual time, it probably only goes to wash its mops. The next room then waits until it goes on cleaning (at most the wait for the start). Needs 2 measured runs of the room. 0 turns this off.",
+          "dock_every": "Many robots wash their mops every X m² only within one cleaning job – and here every room is a job of its own, so they never wash during a run. After this much cleaned area the vacuum first goes to the dock, and the next room follows once the station is done. Set it to at most the wash interval in the vacuum's app. 0 turns this off.",
+          "area_sensor": "The vacuum's sensor for the area of the current cleaning job (Valetudo: \"Current statistics area\"). Needed for the stop at the dock.",
+          "dock_sensor": "Shows when the station is busy (Valetudo: \"Dock status\"). The next room is sent once it no longer washes or empties; a vacuum ignores rooms sent while its station washes. Without it the vacuum waits 7 minutes at the dock."
         }
       },
       "mapping_missing": {
@@ -110,7 +122,8 @@
     },
     "error": {
       "no_areas": "Choose at least one room.",
-      "unmapped_areas": "Not mapped to a segment of the vacuum: {areas}. Map them first (vacuum entity → settings) or remove them here."
+      "unmapped_areas": "Not mapped to a segment of the vacuum: {areas}. Map them first (vacuum entity → settings) or remove them here.",
+      "area_sensor_required": "Pick the sensor for the cleaned area, or set the stop at the dock to 0."
     }
   },
   "selector": {

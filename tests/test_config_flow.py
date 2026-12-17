@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import pytest
+from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import SOURCE_USER
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType, InvalidData
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.vacuum_room_queue import config_flow
 from custom_components.vacuum_room_queue.const import (
+    CONF_AREA_SENSOR,
     CONF_AREAS,
+    CONF_DOCK_EVERY,
+    CONF_DOCK_SENSOR,
     CONF_EARLY_FINISH,
     CONF_METHOD,
     CONF_SCRIPT,
@@ -113,6 +118,7 @@ async def test_options_flow(
         CONF_AREAS: [areas["Bath"]],
         CONF_START_TIMEOUT: 15,
         CONF_EARLY_FINISH: 50,
+        CONF_DOCK_EVERY: 0,
     }
     # The entry was reloaded with the new rooms.
     assert loaded.runtime_data.configured_areas == [areas["Bath"]]
@@ -254,3 +260,61 @@ async def test_options_flow_explains_missing_mapping(
     )
     assert result["type"] is FlowResultType.MENU
     assert result["step_id"] == "mapping_missing"
+
+
+async def test_options_stop_at_the_dock(
+    hass: HomeAssistant, loaded: MockConfigEntry, vacuum: Vacuum
+) -> None:
+    """The vacuum's own area and station sensors are suggested."""
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=loaded.entry_id, identifiers={("test", "robot")}
+    )
+    registry = er.async_get(hass)
+    registry.async_update_entity(VACUUM, device_id=device.id)
+    for key, device_class in (
+        ("total_area", SensorDeviceClass.AREA),
+        ("current_area", SensorDeviceClass.AREA),
+        ("dock_status", None),
+    ):
+        registry.async_get_or_create(
+            "sensor",
+            "test",
+            key,
+            suggested_object_id=f"robot_{key}",
+            device_id=device.id,
+            original_device_class=device_class,
+        )
+
+    result = await hass.config_entries.options.async_init(loaded.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_METHOD: METHOD_CLEAN_AREA}
+    )
+    assert result["step_id"] == "rooms_clean_area"
+    suggested = {
+        str(key): key.description["suggested_value"]
+        for key in result["data_schema"].schema
+        if key.description
+    }
+    assert suggested == {
+        CONF_AREA_SENSOR: "sensor.robot_current_area",
+        CONF_DOCK_SENSOR: "sensor.robot_dock_status",
+    }
+
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_START_TIMEOUT: 10, CONF_DOCK_EVERY: 25}
+    )
+    assert result["errors"] == {CONF_AREA_SENSOR: "area_sensor_required"}
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {
+            CONF_START_TIMEOUT: 10,
+            CONF_DOCK_EVERY: 25,
+            CONF_AREA_SENSOR: "sensor.robot_current_area",
+        },
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    manager = loaded.runtime_data
+    assert manager.dock_every == 25
+    assert manager.area_sensor == "sensor.robot_current_area"
+    assert manager.dock_sensor is None

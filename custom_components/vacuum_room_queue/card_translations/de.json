@@ -37,5 +37,7 @@
   "eta": "fertig gegen {time}",
   "typical": "Dauert meist etwa {duration}",
   "remaining": "Noch etwa {duration}",
-  "waiting_to_resume": "Zu früh fertig – warte, ob der Roboter hier weiterreinigt (Mopp-Waschen?)."
+  "waiting_to_resume": "An der Station (Mopps waschen?) – warte, ob der Roboter diesen Raum weiterreinigt.",
+  "docking": "An der Station",
+  "docking_hint": "Zwischenstopp an der Station, damit sie die Mopps waschen, Wasser auffüllen oder den Behälter leeren kann – danach geht es mit dem nächsten Raum weiter."
 }

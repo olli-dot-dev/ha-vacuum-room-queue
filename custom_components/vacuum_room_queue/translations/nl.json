@@ -69,12 +69,18 @@
         "data": {
           "areas": "Alleen deze kamers aanbieden (optioneel)",
           "start_timeout": "Wachttijd tot de start",
-          "early_finish": "Kamer te vroeg klaar"
+          "early_finish": "Kamer te vroeg klaar",
+          "dock_every": "Tussenstop bij het dock elke",
+          "area_sensor": "Sensor gereinigde oppervlakte",
+          "dock_sensor": "Sensor dockstatus (optioneel)"
         },
         "data_description": {
           "areas": "Kies ze in de volgorde waarin de kaart ze moet tonen. Leeg laten = alle. Ontbreekt er een kamer? Stofzuigerentiteit → instellingen → ruimtes aan segmenten toewijzen.",
           "start_timeout": "Hoe lang de stofzuiger na het commando mag doen over het starten, voordat de kaart ‘is niet gestart’ meldt. Stations die eerst de dweilen wassen of drogen, hebben daar een paar minuten voor nodig.",
-          "early_finish": "Verlaat de stofzuiger een kamer na minder dan dit deel van de gebruikelijke tijd, dan gaat hij waarschijnlijk alleen zijn mops wassen. De volgende kamer wacht dan tot hij verder reinigt (hoogstens de wachttijd voor de start). Vereist 2 gemeten beurten van de kamer. 0 schakelt dit uit."
+          "early_finish": "Verlaat de stofzuiger een kamer na minder dan dit deel van de gebruikelijke tijd, dan gaat hij waarschijnlijk alleen zijn mops wassen. De volgende kamer wacht dan tot hij verder reinigt (hoogstens de wachttijd voor de start). Vereist 2 gemeten beurten van de kamer. 0 schakelt dit uit.",
+          "dock_every": "Veel robots wassen hun mops elke X m² alleen binnen één schoonmaaktaak – hier is elke ruimte een eigen taak, dus wassen ze tijdens een ronde nooit. Na zoveel gereinigde oppervlakte gaat de robot eerst naar het dock; de volgende ruimte volgt als het dock klaar is. Hooguit het wasinterval in de app van de robot. 0 zet dit uit.",
+          "area_sensor": "De sensor van de robot voor de oppervlakte van de huidige taak (Valetudo: \"Current statistics area\"). Nodig voor de tussenstop.",
+          "dock_sensor": "Toont wanneer het dock bezig is (Valetudo: \"Dock status\"). De volgende ruimte gaat eruit zodra het niet meer wast of leegt; tijdens het wassen negeert de robot nieuwe ruimtes. Zonder deze sensor wacht de robot 7 minuten bij het dock."
         }
       },
       "rooms_script": {
@@ -84,11 +90,17 @@
           "script": "Script",
           "areas": "Kamers",
           "start_timeout": "Wachttijd tot de start",
-          "early_finish": "Kamer te vroeg klaar"
+          "early_finish": "Kamer te vroeg klaar",
+          "dock_every": "Tussenstop bij het dock elke",
+          "area_sensor": "Sensor gereinigde oppervlakte",
+          "dock_sensor": "Sensor dockstatus (optioneel)"
         },
         "data_description": {
           "start_timeout": "Hoe lang de stofzuiger na het commando mag doen over het starten, voordat de kaart ‘is niet gestart’ meldt. Stations die eerst de dweilen wassen of drogen, hebben daar een paar minuten voor nodig.",
-          "early_finish": "Verlaat de stofzuiger een kamer na minder dan dit deel van de gebruikelijke tijd, dan gaat hij waarschijnlijk alleen zijn mops wassen. De volgende kamer wacht dan tot hij verder reinigt (hoogstens de wachttijd voor de start). Vereist 2 gemeten beurten van de kamer. 0 schakelt dit uit."
+          "early_finish": "Verlaat de stofzuiger een kamer na minder dan dit deel van de gebruikelijke tijd, dan gaat hij waarschijnlijk alleen zijn mops wassen. De volgende kamer wacht dan tot hij verder reinigt (hoogstens de wachttijd voor de start). Vereist 2 gemeten beurten van de kamer. 0 schakelt dit uit.",
+          "dock_every": "Veel robots wassen hun mops elke X m² alleen binnen één schoonmaaktaak – hier is elke ruimte een eigen taak, dus wassen ze tijdens een ronde nooit. Na zoveel gereinigde oppervlakte gaat de robot eerst naar het dock; de volgende ruimte volgt als het dock klaar is. Hooguit het wasinterval in de app van de robot. 0 zet dit uit.",
+          "area_sensor": "De sensor van de robot voor de oppervlakte van de huidige taak (Valetudo: \"Current statistics area\"). Nodig voor de tussenstop.",
+          "dock_sensor": "Toont wanneer het dock bezig is (Valetudo: \"Dock status\"). De volgende ruimte gaat eruit zodra het niet meer wast of leegt; tijdens het wassen negeert de robot nieuwe ruimtes. Zonder deze sensor wacht de robot 7 minuten bij het dock."
         }
       },
       "mapping_missing": {
@@ -110,7 +122,8 @@
     },
     "error": {
       "no_areas": "Kies minstens één kamer.",
-      "unmapped_areas": "Niet aan een segment van de stofzuiger toegewezen: {areas}. Wijs ze eerst toe (stofzuigerentiteit → instellingen) of verwijder ze hier."
+      "unmapped_areas": "Niet aan een segment van de stofzuiger toegewezen: {areas}. Wijs ze eerst toe (stofzuigerentiteit → instellingen) of verwijder ze hier.",
+      "area_sensor_required": "Kies de sensor voor de gereinigde oppervlakte of zet de tussenstop op 0."
     }
   },
   "selector": {

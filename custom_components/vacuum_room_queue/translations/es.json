@@ -69,12 +69,18 @@
         "data": {
           "areas": "Ofrecer solo estas habitaciones (opcional)",
           "start_timeout": "Espera hasta el inicio",
-          "early_finish": "Habitación terminada demasiado pronto"
+          "early_finish": "Habitación terminada demasiado pronto",
+          "dock_every": "Parada en la base cada",
+          "area_sensor": "Sensor de superficie limpiada",
+          "dock_sensor": "Sensor de estado de la base (opcional)"
         },
         "data_description": {
           "areas": "Elígelas en el orden en que la tarjeta debe mostrarlas. Déjalo vacío para todas. ¿Falta una habitación? Entidad de la aspiradora → ajustes → asignar áreas a segmentos.",
           "start_timeout": "Cuánto puede tardar la aspiradora en empezar a limpiar tras enviarla a una habitación antes de que la tarjeta indique «no ha empezado». Las estaciones que primero lavan o secan las mopas necesitan unos minutos.",
-          "early_finish": "Si el robot deja una habitación antes de esta parte de su duración habitual, probablemente solo va a lavar las mopas. La siguiente habitación espera entonces hasta que siga limpiando (como máximo la espera del inicio). Necesita 2 pasadas medidas de la habitación. 0 lo desactiva."
+          "early_finish": "Si el robot deja una habitación antes de esta parte de su duración habitual, probablemente solo va a lavar las mopas. La siguiente habitación espera entonces hasta que siga limpiando (como máximo la espera del inicio). Necesita 2 pasadas medidas de la habitación. 0 lo desactiva.",
+          "dock_every": "Muchos robots lavan las mopas cada X m² solo dentro de una misma tarea, y aquí cada habitación es una tarea propia, así que nunca lavan durante una ronda. Tras esta superficie el robot va primero a la base y la siguiente habitación sigue cuando la base termina. Como mucho el intervalo de lavado de la app del robot. 0 lo desactiva.",
+          "area_sensor": "El sensor del robot con la superficie de la tarea actual (Valetudo: \"Current statistics area\"). Necesario para la parada en la base.",
+          "dock_sensor": "Indica cuándo está ocupada la base (Valetudo: \"Dock status\"). La siguiente habitación se envía cuando ya no lava ni vacía; mientras la base lava, el robot ignora habitaciones nuevas. Sin él, el robot espera 7 minutos en la base."
         }
       },
       "rooms_script": {
@@ -84,11 +90,17 @@
           "script": "Script",
           "areas": "Habitaciones",
           "start_timeout": "Espera hasta el inicio",
-          "early_finish": "Habitación terminada demasiado pronto"
+          "early_finish": "Habitación terminada demasiado pronto",
+          "dock_every": "Parada en la base cada",
+          "area_sensor": "Sensor de superficie limpiada",
+          "dock_sensor": "Sensor de estado de la base (opcional)"
         },
         "data_description": {
           "start_timeout": "Cuánto puede tardar la aspiradora en empezar a limpiar tras enviarla a una habitación antes de que la tarjeta indique «no ha empezado». Las estaciones que primero lavan o secan las mopas necesitan unos minutos.",
-          "early_finish": "Si el robot deja una habitación antes de esta parte de su duración habitual, probablemente solo va a lavar las mopas. La siguiente habitación espera entonces hasta que siga limpiando (como máximo la espera del inicio). Necesita 2 pasadas medidas de la habitación. 0 lo desactiva."
+          "early_finish": "Si el robot deja una habitación antes de esta parte de su duración habitual, probablemente solo va a lavar las mopas. La siguiente habitación espera entonces hasta que siga limpiando (como máximo la espera del inicio). Necesita 2 pasadas medidas de la habitación. 0 lo desactiva.",
+          "dock_every": "Muchos robots lavan las mopas cada X m² solo dentro de una misma tarea, y aquí cada habitación es una tarea propia, así que nunca lavan durante una ronda. Tras esta superficie el robot va primero a la base y la siguiente habitación sigue cuando la base termina. Como mucho el intervalo de lavado de la app del robot. 0 lo desactiva.",
+          "area_sensor": "El sensor del robot con la superficie de la tarea actual (Valetudo: \"Current statistics area\"). Necesario para la parada en la base.",
+          "dock_sensor": "Indica cuándo está ocupada la base (Valetudo: \"Dock status\"). La siguiente habitación se envía cuando ya no lava ni vacía; mientras la base lava, el robot ignora habitaciones nuevas. Sin él, el robot espera 7 minutos en la base."
         }
       },
       "mapping_missing": {
@@ -110,7 +122,8 @@
     },
     "error": {
       "no_areas": "Elige al menos una habitación.",
-      "unmapped_areas": "Sin asignar a un segmento de la aspiradora: {areas}. Asígnalas primero (entidad de la aspiradora → ajustes) o quítalas aquí."
+      "unmapped_areas": "Sin asignar a un segmento de la aspiradora: {areas}. Asígnalas primero (entidad de la aspiradora → ajustes) o quítalas aquí.",
+      "area_sensor_required": "Elige el sensor de superficie limpiada o pon la parada en la base a 0."
     }
   },
   "selector": {

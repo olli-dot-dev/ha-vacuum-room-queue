@@ -37,5 +37,7 @@
   "eta": "done around {time}",
   "typical": "Usually takes about {duration}",
   "remaining": "About {duration} left",
-  "waiting_to_resume": "Left early – waiting whether the vacuum goes on here (washing the mops?)."
+  "waiting_to_resume": "At the dock (washing the mops?) – waiting whether the vacuum goes on with this room.",
+  "docking": "At the dock",
+  "docking_hint": "Stopping at the dock so the station can wash the mops, refill water or empty the bin – then on to the next room."
 }

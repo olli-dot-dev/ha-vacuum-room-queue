@@ -1,6 +1,6 @@
 # Changelog
 
-## Unveröffentlicht
+## 0.4.0 – 2026-12-17
 
 - Voraussichtlich fertig: Die Integration misst, wie lange jeder Raum dauert (vom
   Senden an den Roboter bis „fertig“, ohne Pausen; Median der letzten 5 Durchgänge,
@@ -16,6 +16,23 @@
   der Roboter innerhalb der Wartezeit bis zum Start weiter, geht derselbe Raum weiter;
   sonst gilt er als fertig. Die Karte zeigt solange einen Hinweis, der Sensor das
   Attribut `waiting_to_resume`
+- Mopp-Waschen mitten im Raum, wie Valetudo/Dreame es melden (etwa eine Sekunde
+  `paused`, dann `returning`/`docked`, danach weiter im selben Raum): Pausiert der
+  Roboter von sich aus und fährt innerhalb von 15 s zur Station, bleibt der Raum der
+  aktuelle und die Raumreihenfolge wartet, statt den Lauf zu beenden. Bisher ging die
+  Raumreihenfolge dabei auf „Leerlauf“, und alle folgenden Räume blieben liegen.
+  Reinigt der Roboter innerhalb der Wartezeit bis zum Start nicht weiter, endet der
+  Lauf wie bisher
+- Neue Option „Zwischenstopp an der Station alle … m²“ (Standard 0 = aus) mit Sensor
+  für die gereinigte Fläche und optionalem Stationsstatus-Sensor (beide werden vom
+  Gerät des Roboters vorgeschlagen): Roboter, die ihr Waschintervall pro
+  Reinigungsauftrag zählen, waschen sonst während eines Laufs nie, weil jeder Raum ein
+  eigener Auftrag ist. Nach der eingestellten Fläche fährt der Roboter vor dem
+  nächsten Raum zur Station; der nächste Raum geht raus, sobald die Station nicht mehr
+  wäscht/absaugt (ohne Sensor nach 7 Minuten). Karte: „An der Station“ mit
+  Überspringen; Sensor-Attribute `docking` und `area_since_dock`
+- Pause aus der Karte: Die Raumreihenfolge geht schon vor dem Befehl an den Roboter auf
+  „pausiert“ (schlägt der Befehl fehl, wieder auf „läuft“)
 
 ## 0.3.0 – 2026-12-06
 

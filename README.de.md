@@ -81,6 +81,15 @@ Bereichsreinigung), Home Assistant 2026.11:
   ohne Umweg über die Station.
 - Valetudo meldet beim nächsten Raum kurz `idle` und bei „Stopp“ erst `idle`, dann
   `returning`; beides fängt die Integration ab.
+- Valetudos „Mopps waschen alle X m²“ zählt pro Reinigungsauftrag – und jeder Raum ist
+  ein eigener Auftrag. Ohne den [Zwischenstopp an der Station](#optionen) werden die
+  Mopps während eines Laufs also nie gewaschen (beobachtet: 43 m² ohne Wäsche bei
+  Einstellung 25 m²).
+- Mopp-Waschen mitten im Raum zeigt sich als etwa eine Sekunde `paused`, dann
+  `returning`, `docked`, während die Station wäscht, und wieder `cleaning` im selben
+  Raum; die Integration wartet darauf.
+- Räume, die gesendet werden, während die Station nach dem Andocken die Mopps wäscht,
+  ignoriert der Roboter stillschweigend; während sie trocknet, nimmt er sie an.
 
 ## Installation
 
@@ -145,7 +154,9 @@ Attribute:
 | `room_started` | wann der aktuelle Raum an den Roboter ging (um Pausen verschoben) |
 | `durations` | wie lange jeder Raum üblicherweise dauert, in Sekunden (siehe [Voraussichtlich fertig](#voraussichtlich-fertig)) |
 | `estimated_finish` | wann die Raumreihenfolge fertig ist, solange der Roboter reinigt |
-| `waiting_to_resume` | `true`, solange ein zu früh verlassener Raum wartet, ob der Roboter weiterreinigt (siehe [Optionen](#optionen)) |
+| `waiting_to_resume` | `true`, solange ein Raum, den der Roboter zum Mopp-Waschen verlassen hat, wartet, ob er weiterreinigt (siehe [Optionen](#optionen)) |
+| `docking` | `true` während eines Zwischenstopps an der Station zwischen zwei Räumen (siehe [Optionen](#optionen)) |
+| `area_since_dock` | m², die seit dem letzten Besuch an der Station gereinigt wurden (mit Flächensensor) |
 | `vacuum_entity_id` | der Saugroboter |
 
 ### Voraussichtlich fertig
@@ -181,6 +192,28 @@ Waschen zählt nicht als Zeit im Raum). Sonst gilt der Raum als fertig, als er i
 verlassen hat, und der nächste Raum geht raus – der Roboter startet dann von der
 Station statt direkt weiterzufahren. Das braucht mindestens 2 gemessene Durchgänge des
 Raums; 0 schaltet es ab.
+
+**Mopp-Waschen mitten im Raum** erkennt die Integration auch ohne gemessene Durchgänge:
+Legt der Roboter *von sich aus* eine Pause ein und fährt innerhalb von 15 Sekunden zur
+Station (Valetudo/Dreame: eine Sekunde `paused`, dann `returning`), bleibt der Raum der
+aktuelle, und die Raumreihenfolge wartet genauso. Reinigt der Roboter innerhalb der
+Wartezeit bis zum Start nicht weiter, endet der Lauf, und der Raum kommt wieder nach
+vorn. Eine Pause aus der Karte oder aus Home Assistant gilt nie als solche Wäsche.
+
+**Zwischenstopp an der Station alle** (0–500 m², Standard 0 = aus) mit dem **Sensor für
+die gereinigte Fläche** und optional dem **Sensor für den Stationsstatus**: Viele
+Roboter waschen ihre Mopps „alle X m²“ nur innerhalb eines Reinigungsauftrags – hier
+ist aber jeder Raum ein eigener Auftrag, also wird während eines Laufs nie gewaschen.
+Mit dieser Option zählt die Integration die Fläche der Räume zusammen (vom
+Flächensensor des Roboters, Valetudo: *Current statistics area*) und lässt den
+Roboter, sobald die Fläche erreicht ist, vor dem nächsten Raum zur Station fahren
+(schickt ihn heim, wenn er nicht von selbst fährt). Dort wartet sie, bis der
+Stationssensor (Valetudo: *Dock status*) nicht mehr `cleaning`, `washing`,
+`emptying` … meldet – solange die Station wäscht, ignoriert der Roboter neue Räume –
+oder ohne diesen Sensor 7 Minuten. Die Karte zeigt „An der Station“ mit einem
+Überspringen-Knopf. Jeder Besuch an der Station, auch Mopp-Waschen mitten im Raum,
+startet die Zählung neu. Höchstens so groß wählen wie das Waschintervall in der App
+des Roboters. Beide Sensoren schlägt die Integration vom Gerät des Roboters vor.
 
 ### Räume noch nicht zugeordnet?
 
@@ -321,11 +354,12 @@ script:
   Raum pro Befehl bekommen, ist das aber praktisch immer der Fall.
 - Stopp oder Heimfahrt **aus der Hersteller-App** während der Fahrt hält die
   Integration für „Raum fertig“ (siehe [Stoppen](#stoppen)).
-- Mopp-Waschen **mitten im Raum** erkennt die Integration nur an der üblichen Dauer
-  des Raums (siehe *Raum zu früh fertig* unter [Optionen](#optionen)): nicht bei Räumen
-  mit weniger als 2 Messungen und nicht, wenn das Waschen erst spät im Raum kommt. Noch
-  nicht am echten Roboter geprüft. Ein Neustart von Home Assistant während so einer
-  Wäsche beendet den Lauf; der Raum kommt wieder nach vorn in die Raumreihenfolge.
+- Mopp-Waschen **mitten im Raum** erkennt die Integration an einer kurzen Pause, die
+  der Roboter selbst einlegt (geprüft mit Valetudo/Dreame), oder an der üblichen Dauer
+  des Raums (siehe [Optionen](#optionen)). Ein Roboter, der spät im Raum direkt von
+  `cleaning` auf `returning` wechselt, sieht aus wie ein fertiger Raum. Ein Neustart
+  von Home Assistant während so einer Wäsche oder eines Zwischenstopps beendet den
+  Lauf; der Raum kommt wieder nach vorn in die Raumreihenfolge.
 - Saugstufe, Wischen usw. stellst du weiterhin am Roboter bzw. über dessen Entitäten
   ein; die Integration kümmert sich nur um die Reihenfolge.
 
@@ -358,7 +392,10 @@ uv run ruff check . && uv run mypy
 - `dev/fake_vacuum/` – ein Fake-Saugroboter mit Bereichsreinigung für eine
   Test-Instanz (`vacuum: [{platform: fake_vacuum}]`), 70–150 s pro Raum.
   `vacuum.send_command` mit `command: wash_mops` spielt Mopp-Waschen mitten im Raum
-  nach. Wird nicht mit ausgeliefert.
+  so nach, wie Valetudo es meldet (`paused`, `returning`, `docked`). Außerdem führt er
+  `sensor.fake_robi_area` und `sensor.fake_robi_dock_status` und ignoriert Räume,
+  während seine Station wäscht – zum Ausprobieren des Zwischenstopps. Wird nicht mit
+  ausgeliefert.
 
 ## Danke
 

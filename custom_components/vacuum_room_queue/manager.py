@@ -5,6 +5,13 @@ here, so it can be reordered, shortened or extended at any time, also while
 the vacuum is cleaning. When the vacuum reports that it is done with the
 current room (it leaves the "cleaning" state for "returning", "docked" or
 "idle"), the next room of the queue is sent to it.
+
+Two things look like a finished room but are not: a vacuum that pauses by
+itself and heads for the dock to wash its mops in the middle of a room, and
+one that leaves a room well before its usual time. In both cases the queue
+waits whether it goes on with the room. Optionally the vacuum stops at the
+dock between two rooms after a set cleaned area, so the station can wash the
+mops, refill water or empty the bin.
 """
 
 from __future__ import annotations
@@ -31,8 +38,12 @@ from homeassistant.const import (
     ATTR_SERVICE,
     ATTR_SERVICE_DATA,
     ATTR_SUPPORTED_FEATURES,
+    ATTR_UNIT_OF_MEASUREMENT,
     ENTITY_MATCH_ALL,
     EVENT_CALL_SERVICE,
+    STATE_UNAVAILABLE,
+    STATE_UNKNOWN,
+    UnitOfArea,
 )
 from homeassistant.core import (
     CALLBACK_TYPE,
@@ -56,23 +67,33 @@ from homeassistant.helpers.target import (
     async_extract_referenced_entity_ids,
 )
 from homeassistant.util import dt as dt_util
+from homeassistant.util.unit_conversion import AreaConverter
 
 from .const import (
+    CONF_AREA_SENSOR,
     CONF_AREAS,
+    CONF_DOCK_EVERY,
+    CONF_DOCK_SENSOR,
     CONF_EARLY_FINISH,
     CONF_METHOD,
     CONF_SCRIPT,
     CONF_START_TIMEOUT,
     CONF_VACUUM,
+    DEFAULT_DOCK_EVERY,
     DEFAULT_EARLY_FINISH_PERCENT,
     DEFAULT_START_TIMEOUT_MINUTES,
     DISPATCH_GRACE_SECONDS,
+    DOCK_BUSY_STATES,
+    DOCK_MAX_WAIT_SECONDS,
+    DOCK_SETTLE_SECONDS,
+    DOCK_WAIT_SECONDS,
     DOMAIN,
     DURATION_SAMPLES,
     EARLY_FINISH_MIN_SAMPLES,
     METHOD_CLEAN_AREA,
     MIN_DURATION_SECONDS,
     STORAGE_VERSION,
+    WASH_BREAK_SECONDS,
     QueueError,
     QueueStatus,
 )
@@ -118,6 +139,9 @@ class RoomQueueManager:
         self.early_finish: float = (
             float(options.get(CONF_EARLY_FINISH, DEFAULT_EARLY_FINISH_PERCENT)) / 100
         )
+        self.dock_every: float = float(options.get(CONF_DOCK_EVERY, DEFAULT_DOCK_EVERY))
+        self.area_sensor: str | None = options.get(CONF_AREA_SENSOR) or None
+        self.dock_sensor: str | None = options.get(CONF_DOCK_SENSOR) or None
 
         self.queue: list[str] = []
         self.current: str | None = None
@@ -138,6 +162,19 @@ class RoomQueueManager:
         # Set while a room that ended too early waits for the vacuum to go
         # on cleaning it (it probably only washes its mops): when it said so.
         self._held_since: datetime | None = None
+        # Whether that wait ends the run (the vacuum paused by itself and
+        # went to the dock) rather than finishing the room.
+        self._hold_ends_run = False
+        # When the vacuum paused by itself (not by this integration).
+        self._vacuum_paused_at: datetime | None = None
+        # Cleaned area (m²) since the vacuum was last at the dock, and the
+        # area the current cleaning job had already reached then.
+        self.area_since_dock: float = 0.0
+        self._job_area_offset: float = 0.0
+        # Stopping at the dock between two rooms: no current room, the next
+        # one waits in the queue. When the vacuum got there.
+        self.docking = False
+        self._docked_at: datetime | None = None
         self.status = QueueStatus.IDLE
         self.error: QueueError | None = None
 
@@ -149,6 +186,7 @@ class RoomQueueManager:
         self._unsub_timeout: CALLBACK_TYPE | None = None
         self._unsub_tick: CALLBACK_TYPE | None = None
         self._unsub_hold: CALLBACK_TYPE | None = None
+        self._unsub_dock: list[CALLBACK_TYPE] = []
         self._unsubs: list[CALLBACK_TYPE] = []
         self._listeners: list[CALLBACK_TYPE] = []
         self._store: Store[dict[str, Any]] = Store(
@@ -191,6 +229,7 @@ class RoomQueueManager:
     def async_unload(self) -> None:
         """Stop following the vacuum."""
         self._cancel_timers()
+        self._cancel_dock_timers()
         self._stop_tick()
         for unsub in self._unsubs:
             unsub()
@@ -333,6 +372,50 @@ class RoomQueueManager:
         """Whether a room that ended early waits for the vacuum to go on."""
         return self._held_since is not None
 
+    # ------------------------------------------------------------------
+    # Cleaned area and stops at the dock
+
+    def _job_area(self) -> float | None:
+        """Area (m²) the vacuum's current cleaning job reports, if known."""
+        if self.area_sensor is None:
+            return None
+        state = self.hass.states.get(self.area_sensor)
+        if state is None or state.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return None
+        try:
+            value = float(state.state)
+        except ValueError:
+            return None
+        unit = state.attributes.get(ATTR_UNIT_OF_MEASUREMENT)
+        unit = unit or UnitOfArea.SQUARE_METERS
+        if unit not in AreaConverter.VALID_UNITS:
+            return None
+        return AreaConverter.convert(value, unit, UnitOfArea.SQUARE_METERS)
+
+    def _count_job_area(self) -> None:
+        """Add what the finished cleaning job did since the last dock visit."""
+        if (area := self._job_area()) is not None:
+            self.area_since_dock = round(
+                self.area_since_dock + max(area - self._job_area_offset, 0.0), 1
+            )
+        self._job_area_offset = 0.0
+
+    def _at_dock(self) -> None:
+        """Note that the vacuum is at its dock, where the station washes the mops."""
+        if self.current is not None and self._held_since is not None:
+            # In the middle of a room: the job's area so far is washed off.
+            self._job_area_offset = self._job_area() or 0.0
+        if self.area_since_dock:
+            self.area_since_dock = 0.0
+            self._changed()
+
+    def _dock_due(self) -> bool:
+        return (
+            self.dock_every > 0
+            and self.area_sensor is not None
+            and self.area_since_dock >= self.dock_every
+        )
+
     def _ended_early(self, area_id: str) -> bool:
         """Whether the vacuum leaves the room well before its usual time."""
         samples = self.durations.get(area_id, [])
@@ -433,6 +516,10 @@ class RoomQueueManager:
     async def async_clear(self) -> None:
         """Remove all waiting rooms; the current room is finished."""
         self.queue = []
+        if self.docking:
+            # Nothing left to go on with after the stop at the dock.
+            self._end_docking()
+            self.status = QueueStatus.IDLE
         if self.current is None:
             self._archive_run()
         self._changed()
@@ -460,22 +547,41 @@ class RoomQueueManager:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="queue_empty"
             )
-        self._archive_run()
-        self.run_started = dt_util.utcnow().isoformat()
+        if self.status == QueueStatus.IDLE:
+            self._archive_run()
+            self.run_started = dt_util.utcnow().isoformat()
+            state = self.hass.states.get(self.vacuum_entity_id)
+            if state is not None and state.state == VacuumActivity.DOCKED:
+                self.area_since_dock = 0.0
+        # Otherwise paused or failed at a stop at the dock: the run goes on.
         await self._async_dispatch(self.queue.pop(0))
 
     async def async_pause(self) -> None:
         """Pause the vacuum, the queue waits."""
         if self.status != QueueStatus.RUNNING:
             return
-        await self._async_vacuum_service("pause")
-        self._cancel_hold()
+        if self.docking:
+            # Nothing to pause at the dock; the next room waits for "start".
+            self._end_docking()
+            self.status = QueueStatus.PAUSED
+            self._changed()
+            return
+        # Paused before the vacuum says so: its "paused" is no wash break.
         self.status = QueueStatus.PAUSED
+        try:
+            await self._async_vacuum_service("pause")
+        except HomeAssistantError:
+            self.status = QueueStatus.RUNNING
+            raise
+        self._cancel_hold()
         self._mark_paused()
         self._changed()
 
     async def async_skip(self) -> None:
-        """Leave the current room and go on with the next one."""
+        """Leave the current room (or the stop at the dock), go on with the next."""
+        if self.docking and self.queue:
+            await self._async_dispatch(self.queue.pop(0))
+            return
         if self.current is None:
             return
         if self.queue:
@@ -493,6 +599,7 @@ class RoomQueueManager:
         if self.current is not None:
             self.queue = [self.current, *self.queue]
             self.current = None
+        self._end_docking()
         was_active = self.status != QueueStatus.IDLE
         self.status = QueueStatus.IDLE
         self.error = None
@@ -504,11 +611,14 @@ class RoomQueueManager:
     async def _async_dispatch(self, area_id: str) -> None:
         """Send one room to the vacuum."""
         self._cancel_timers()
+        self._end_docking()
         self.current = area_id
         self.status = QueueStatus.RUNNING
         self.error = None
         self.room_started = dt_util.utcnow().isoformat()
         self._paused_at = None
+        self._vacuum_paused_at = None
+        self._job_area_offset = 0.0
         self._seen_cleaning = False
         self._in_grace = True
         self._unsub_grace = async_call_later(
@@ -587,7 +697,9 @@ class RoomQueueManager:
     @callback
     def _async_on_service_call(self, event: Event[Any]) -> None:
         """Stop/home sent to the vacuum by someone else ends the run."""
-        if self.current is None or self.status == QueueStatus.IDLE:
+        if (self.current is None and not self.docking) or (
+            self.status == QueueStatus.IDLE
+        ):
             return
         context = event.context
         if context.id in self._own_contexts or (
@@ -609,8 +721,10 @@ class RoomQueueManager:
             event.data.get(ATTR_SERVICE),
         )
         # Like the card's stop, but the vacuum is already on its way.
-        self.queue = [self.current, *self.queue]
+        if self.current is not None:
+            self.queue = [self.current, *self.queue]
         self.current = None
+        self._end_docking()
         self.status = QueueStatus.IDLE
         self.error = None
         self._cancel_timers()
@@ -623,26 +737,26 @@ class RoomQueueManager:
 
     @callback
     def _async_handle_activity(self, activity: str) -> None:
+        self._async_follow_activity(activity)
+        # Afterwards: by now a finished room is counted, a wash break known.
+        if activity == VacuumActivity.DOCKED:
+            self._at_dock()
+
+    @callback
+    def _async_follow_activity(self, activity: str) -> None:
+        if self.docking:
+            self._async_handle_docking(activity)
+            return
         if self.current is None:
             return
         if activity == VacuumActivity.CLEANING:
-            if self._held_since is not None:
-                _LOGGER.debug(
-                    "%s goes on cleaning %s", self.vacuum_entity_id, self.current
-                )
-                self._cancel_hold()
-            self._seen_cleaning = True
-            self._cancel_timeout()
-            if self.status in (QueueStatus.PAUSED, QueueStatus.ERROR):
-                # Resumed in the vendor app or on the robot itself.
-                self.status = QueueStatus.RUNNING
-                self.error = None
-            self._mark_resumed()
-            self._changed()
+            self._async_handle_cleaning()
         elif activity == VacuumActivity.PAUSED:
             if self.status == QueueStatus.RUNNING and self._seen_cleaning:
+                # Paused by the vacuum itself, in its app or on the robot.
                 self._cancel_hold()
                 self.status = QueueStatus.PAUSED
+                self._vacuum_paused_at = dt_util.utcnow()
                 self._mark_paused()
                 self._changed()
         elif activity == VacuumActivity.ERROR:
@@ -654,6 +768,21 @@ class RoomQueueManager:
                 self._changed()
         elif activity in _FINISHED_ACTIVITIES:
             self._async_handle_finished(activity)
+
+    @callback
+    def _async_handle_cleaning(self) -> None:
+        if self._held_since is not None:
+            _LOGGER.debug("%s goes on cleaning %s", self.vacuum_entity_id, self.current)
+            self._cancel_hold()
+        self._seen_cleaning = True
+        self._vacuum_paused_at = None
+        self._cancel_timeout()
+        if self.status in (QueueStatus.PAUSED, QueueStatus.ERROR):
+            # Resumed in the vendor app or on the robot itself.
+            self.status = QueueStatus.RUNNING
+            self.error = None
+        self._mark_resumed()
+        self._changed()
 
     @callback
     def _async_handle_finished(self, activity: str) -> None:
@@ -671,6 +800,12 @@ class RoomQueueManager:
             self.hass.async_create_task(
                 self._async_room_finished(activity), eager_start=True
             )
+        elif self.status == QueueStatus.PAUSED and self._is_wash_break(activity):
+            # Paused by itself and straight off to the dock: it washes or
+            # refills its mops and goes on with the room afterwards.
+            self.status = QueueStatus.RUNNING
+            self._vacuum_paused_at = None
+            self._hold(ends_run=True)
         elif self.status == QueueStatus.PAUSED and activity == VacuumActivity.DOCKED:
             # Sent home while paused: the run is over, keep the room.
             if self.current is not None:
@@ -680,15 +815,25 @@ class RoomQueueManager:
             self._cancel_timers()
             self._changed()
 
+    def _is_wash_break(self, activity: str) -> bool:
+        return (
+            activity in (VacuumActivity.RETURNING, VacuumActivity.DOCKED)
+            and self._vacuum_paused_at is not None
+            and (dt_util.utcnow() - self._vacuum_paused_at).total_seconds()
+            <= WASH_BREAK_SECONDS
+        )
+
     @callback
-    def _hold(self) -> None:
-        """Wait whether the vacuum goes on with the room it left early."""
+    def _hold(self, *, ends_run: bool = False) -> None:
+        """Wait whether the vacuum goes on with the room it left."""
         _LOGGER.info(
-            "%s left %s early, waiting whether it goes on (washing the mops?)",
+            "%s left %s %s, waiting whether it goes on (washing the mops?)",
             self.vacuum_entity_id,
             self.current,
+            "for the dock" if ends_run else "early",
         )
         self._held_since = dt_util.utcnow()
+        self._hold_ends_run = ends_run
         # The wash does not count as time in the room.
         self._mark_paused()
         self._unsub_hold = async_call_later(
@@ -698,11 +843,25 @@ class RoomQueueManager:
 
     @callback
     def _async_hold_over(self, _now: datetime) -> None:
-        """Finish the room after all: the vacuum did not go on with it."""
+        """Give up waiting: the vacuum did not go on with the room it left."""
         self._unsub_hold = None
         held_since = self._held_since
         self._held_since = None
         self._paused_at = None
+        if self._hold_ends_run:
+            # Like "sent home while paused": the run is over, keep the room.
+            _LOGGER.info(
+                "%s did not go on with %s, ending the run",
+                self.vacuum_entity_id,
+                self.current,
+            )
+            if self.current is not None:
+                self.queue = [self.current, *self.queue]
+            self.current = None
+            self.status = QueueStatus.IDLE
+            self._cancel_timers()
+            self._changed()
+            return
         state = self.hass.states.get(self.vacuum_entity_id)
         activity = state.state if state is not None else VacuumActivity.DOCKED
         self.hass.async_create_task(
@@ -714,6 +873,7 @@ class RoomQueueManager:
             self._unsub_hold()
             self._unsub_hold = None
         self._held_since = None
+        self._hold_ends_run = False
 
     async def _async_room_finished(
         self, activity: str, finished_at: datetime | None = None
@@ -725,13 +885,12 @@ class RoomQueueManager:
             self.done_at = [*self.done_at, finished]
             self.last_cleaned = {**self.last_cleaned, self.current: finished}
             self._record_duration(self.current, now)
+            self._count_job_area()
+        if self.queue and self._dock_due():
+            await self._async_start_docking(activity)
+            return
         if self.queue:
-            try:
-                await self._async_dispatch(self.queue.pop(0))
-            except HomeAssistantError:
-                _LOGGER.exception(
-                    "Could not send the next room to %s", self.vacuum_entity_id
-                )
+            await self._async_dispatch_next()
             return
         self.current = None
         self.status = QueueStatus.IDLE
@@ -742,6 +901,110 @@ class RoomQueueManager:
                 await self._async_send_home()
             except HomeAssistantError:
                 _LOGGER.warning("Could not send %s home", self.vacuum_entity_id)
+
+    async def _async_start_docking(self, activity: str) -> None:
+        """Stop at the dock before the next room."""
+        _LOGGER.info(
+            "%s cleaned %s m² since its last time at the dock, stopping there"
+            " before the next room",
+            self.vacuum_entity_id,
+            self.area_since_dock,
+        )
+        self._cancel_timers()
+        self.current = None
+        self.docking = True
+        self.status = QueueStatus.RUNNING
+        # Not there in time (stuck, or no dock at all): go on anyway.
+        self._unsub_dock.append(
+            async_call_later(self.hass, self.start_timeout, self._async_dock_done)
+        )
+        self._changed()
+        if activity == VacuumActivity.DOCKED:
+            self._async_docked()
+            return
+        try:
+            await self._async_send_home()
+        except HomeAssistantError:
+            _LOGGER.warning("Could not send %s home", self.vacuum_entity_id)
+
+    @callback
+    def _async_handle_docking(self, activity: str) -> None:
+        if activity == VacuumActivity.DOCKED and self._docked_at is None:
+            self._async_docked()
+        elif activity == VacuumActivity.ERROR:
+            self._end_docking()
+            self.status = QueueStatus.ERROR
+            self.error = QueueError.VACUUM_ERROR
+            self._changed()
+
+    @callback
+    def _async_docked(self) -> None:
+        """At the dock: wait until the station is done with the vacuum."""
+        self._cancel_dock_timers()
+        self._docked_at = dt_util.utcnow()
+        self.area_since_dock = 0.0
+        self._changed()
+        if self.dock_sensor is None:
+            self._unsub_dock.append(
+                async_call_later(self.hass, DOCK_WAIT_SECONDS, self._async_dock_done)
+            )
+            return
+        self._unsub_dock.extend(
+            [
+                async_call_later(
+                    self.hass, DOCK_SETTLE_SECONDS, self._async_dock_check
+                ),
+                async_call_later(
+                    self.hass, DOCK_MAX_WAIT_SECONDS, self._async_dock_done
+                ),
+                async_track_state_change_event(
+                    self.hass, [self.dock_sensor], self._async_dock_check
+                ),
+            ]
+        )
+
+    @callback
+    def _async_dock_check(self, _event: object = None) -> None:
+        """Go on once the station has settled and is no longer busy."""
+        if not self.docking or self._docked_at is None or self.dock_sensor is None:
+            return
+        waited = (dt_util.utcnow() - self._docked_at).total_seconds()
+        if waited < DOCK_SETTLE_SECONDS - 1:
+            return
+        state = self.hass.states.get(self.dock_sensor)
+        if state is not None and state.state.lower() in DOCK_BUSY_STATES:
+            return
+        self._async_dock_done()
+
+    @callback
+    def _async_dock_done(self, _now: datetime | None = None) -> None:
+        """End the stop at the dock and send the next room."""
+        if not self.docking:
+            return
+        self._end_docking()
+        if not self.queue:
+            self.status = QueueStatus.IDLE
+            self._changed()
+            return
+        self.hass.async_create_task(self._async_dispatch_next(), eager_start=True)
+
+    async def _async_dispatch_next(self) -> None:
+        try:
+            await self._async_dispatch(self.queue.pop(0))
+        except HomeAssistantError:
+            _LOGGER.exception(
+                "Could not send the next room to %s", self.vacuum_entity_id
+            )
+
+    def _end_docking(self) -> None:
+        self._cancel_dock_timers()
+        self.docking = False
+        self._docked_at = None
+
+    def _cancel_dock_timers(self) -> None:
+        for unsub in self._unsub_dock:
+            unsub()
+        self._unsub_dock = []
 
     @callback
     def _async_grace_over(self, _now: datetime) -> None:
@@ -814,6 +1077,7 @@ class RoomQueueManager:
             "last_cleaned": self.last_cleaned,
             "room_started": self.room_started,
             "durations": self.durations,
+            "area_since_dock": self.area_since_dock,
             "status": self.status,
             "error": self.error,
         }
@@ -845,6 +1109,8 @@ class RoomQueueManager:
             if isinstance(durations, dict)
             else {}
         )
+        area = data.get("area_since_dock")
+        self.area_since_dock = float(area) if isinstance(area, int | float) else 0.0
         started = data.get("room_started")
         self.room_started = started if isinstance(started, str) else None
         try:

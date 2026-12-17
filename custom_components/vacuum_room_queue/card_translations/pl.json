@@ -37,5 +37,7 @@
   "eta": "gotowe około {time}",
   "typical": "Zwykle trwa około {duration}",
   "remaining": "Jeszcze około {duration}",
-  "waiting_to_resume": "Za wcześnie skończone – czekam, czy robot tu kontynuuje (mycie mopów?)."
+  "waiting_to_resume": "Przy stacji (mycie mopów?) – czekam, czy robot kontynuuje to pomieszczenie.",
+  "docking": "Przy stacji",
+  "docking_hint": "Postój przy stacji, aby umyła mopy, uzupełniła wodę lub opróżniła pojemnik – potem następne pomieszczenie."
 }

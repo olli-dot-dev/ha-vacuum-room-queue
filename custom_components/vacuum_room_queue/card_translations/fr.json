@@ -37,5 +37,7 @@
   "eta": "terminé vers {time}",
   "typical": "Dure généralement environ {duration}",
   "remaining": "Encore environ {duration}",
-  "waiting_to_resume": "Terminé trop tôt – on attend que l'aspirateur reprenne ici (lavage des serpillières ?)."
+  "waiting_to_resume": "À la station (lavage des serpillières ?) – on attend que l'aspirateur reprenne cette pièce.",
+  "docking": "À la station",
+  "docking_hint": "Arrêt à la station pour laver les serpillières, remplir l'eau ou vider le bac – ensuite, pièce suivante."
 }

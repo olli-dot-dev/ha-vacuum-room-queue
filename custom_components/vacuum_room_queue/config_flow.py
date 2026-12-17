@@ -8,6 +8,7 @@ try:
     import probatio as vol
 except ImportError:  # pragma: no cover - Home Assistant before 2026.10
     import voluptuous as vol  # type: ignore[no-redef]
+from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.components.vacuum.const import DOMAIN as VACUUM_DOMAIN
 from homeassistant.components.vacuum.const import VacuumEntityFeature
 from homeassistant.config_entries import (
@@ -16,7 +17,7 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
     OptionsFlow,
 )
-from homeassistant.const import ATTR_SUPPORTED_FEATURES
+from homeassistant.const import ATTR_SUPPORTED_FEATURES, UnitOfArea
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
@@ -35,14 +36,19 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CONF_AREA_SENSOR,
     CONF_AREAS,
+    CONF_DOCK_EVERY,
+    CONF_DOCK_SENSOR,
     CONF_EARLY_FINISH,
     CONF_METHOD,
     CONF_SCRIPT,
     CONF_START_TIMEOUT,
     CONF_VACUUM,
+    DEFAULT_DOCK_EVERY,
     DEFAULT_EARLY_FINISH_PERCENT,
     DEFAULT_START_TIMEOUT_MINUTES,
+    DOCK_EVERY_RANGE,
     DOMAIN,
     EARLY_FINISH_RANGE_PERCENT,
     METHOD_CLEAN_AREA,
@@ -161,7 +167,75 @@ def _rooms_schema(
                 unit_of_measurement="%",
             )
         )
+        fields.update(_dock_fields(hass, vacuum, defaults))
     return vol.Schema(fields)
+
+
+def _device_sensors(hass: HomeAssistant, vacuum: str) -> list[er.RegistryEntry]:
+    """Sensors of the vacuum's device (its area and station sensors)."""
+    registry = er.async_get(hass)
+    entity = registry.async_get(vacuum)
+    if entity is None or entity.device_id is None:
+        return []
+    return [
+        e
+        for e in er.async_entries_for_device(registry, entity.device_id)
+        if e.domain == "sensor" and not e.disabled
+    ]
+
+
+def _suggest_area_sensor(hass: HomeAssistant, vacuum: str) -> str | None:
+    """Pick the sensor of the current job's area, not the lifetime total."""
+    candidates = [
+        e.entity_id
+        for e in _device_sensors(hass, vacuum)
+        if (e.device_class or e.original_device_class) == SensorDeviceClass.AREA
+    ]
+    current = [c for c in candidates if "total" not in c]
+    return next(iter(current or candidates), None)
+
+
+def _suggest_dock_sensor(hass: HomeAssistant, vacuum: str) -> str | None:
+    for e in _device_sensors(hass, vacuum):
+        if e.entity_id.endswith(("_dock_status", "_station_status")):
+            return e.entity_id
+    return None
+
+
+def _dock_fields(
+    hass: HomeAssistant, vacuum: str, defaults: dict[str, Any]
+) -> dict[Any, Any]:
+    """Stop at the dock every X m², with the sensors that make it work."""
+    low, high = DOCK_EVERY_RANGE
+    area_sensor = defaults.get(CONF_AREA_SENSOR) or _suggest_area_sensor(hass, vacuum)
+    dock_sensor = defaults.get(CONF_DOCK_SENSOR) or _suggest_dock_sensor(hass, vacuum)
+    return {
+        vol.Required(
+            CONF_DOCK_EVERY, default=defaults.get(CONF_DOCK_EVERY, DEFAULT_DOCK_EVERY)
+        ): NumberSelector(
+            NumberSelectorConfig(
+                min=low,
+                max=high,
+                step=1,
+                mode=NumberSelectorMode.BOX,
+                unit_of_measurement=UnitOfArea.SQUARE_METERS,
+            )
+        ),
+        vol.Optional(
+            CONF_AREA_SENSOR, description={"suggested_value": area_sensor}
+        ): EntitySelector(
+            EntitySelectorConfig(domain="sensor", device_class=SensorDeviceClass.AREA)
+        ),
+        vol.Optional(
+            CONF_DOCK_SENSOR, description={"suggested_value": dock_sensor}
+        ): EntitySelector(EntitySelectorConfig(domain="sensor")),
+    }
+
+
+def _validate_dock(user_input: dict[str, Any]) -> dict[str, str]:
+    if user_input.get(CONF_DOCK_EVERY, 0) > 0 and not user_input.get(CONF_AREA_SENSOR):
+        return {CONF_AREA_SENSOR: "area_sensor_required"}
+    return {}
 
 
 def _validate_rooms(
@@ -369,6 +443,7 @@ class RoomQueueOptionsFlow(_MappingSteps, OptionsFlow):
             errors, placeholders = _validate_rooms(
                 self.hass, self._vacuum_id, self._method, user_input
             )
+            errors = errors or _validate_dock(user_input)
             if not errors:
                 return self.async_create_entry(
                     data={CONF_METHOD: self._method, **user_input}

@@ -69,12 +69,18 @@
         "data": {
           "areas": "Oferuj tylko te pomieszczenia (opcjonalnie)",
           "start_timeout": "Czas oczekiwania na start",
-          "early_finish": "Pomieszczenie skończone za wcześnie"
+          "early_finish": "Pomieszczenie skończone za wcześnie",
+          "dock_every": "Postój przy stacji co",
+          "area_sensor": "Czujnik sprzątniętej powierzchni",
+          "dock_sensor": "Czujnik stanu stacji (opcjonalnie)"
         },
         "data_description": {
           "areas": "Wybieraj je w kolejności, w jakiej karta ma je pokazywać. Pozostaw puste, aby użyć wszystkich. Brakuje pomieszczenia? Encja odkurzacza → ustawienia → przypisz obszary do segmentów.",
           "start_timeout": "Ile czasu odkurzacz może potrzebować na rozpoczęcie sprzątania po wysłaniu do pomieszczenia, zanim karta zgłosi „nie rozpoczął”. Stacje, które najpierw myją lub suszą mopy, potrzebują na to kilku minut.",
-          "early_finish": "Jeśli robot opuści pomieszczenie przed upływem tej części zwykłego czasu, prawdopodobnie jedzie tylko umyć mopy. Następne pomieszczenie czeka wtedy, aż robot wróci do sprzątania (najwyżej czas oczekiwania na start). Wymaga 2 zmierzonych przebiegów pomieszczenia. 0 wyłącza tę funkcję."
+          "early_finish": "Jeśli robot opuści pomieszczenie przed upływem tej części zwykłego czasu, prawdopodobnie jedzie tylko umyć mopy. Następne pomieszczenie czeka wtedy, aż robot wróci do sprzątania (najwyżej czas oczekiwania na start). Wymaga 2 zmierzonych przebiegów pomieszczenia. 0 wyłącza tę funkcję.",
+          "dock_every": "Wiele robotów myje mopy co X m² tylko w obrębie jednego zadania – a tu każde pomieszczenie to osobne zadanie, więc w trakcie przebiegu nigdy nie myją. Po tej powierzchni robot najpierw jedzie do stacji, a następne pomieszczenie rusza, gdy stacja skończy. Najwyżej tyle, co interwał mycia w aplikacji robota. 0 wyłącza.",
+          "area_sensor": "Czujnik robota z powierzchnią bieżącego zadania (Valetudo: „Current statistics area”). Potrzebny do postoju przy stacji.",
+          "dock_sensor": "Pokazuje, kiedy stacja jest zajęta (Valetudo: „Dock status”). Następne pomieszczenie jest wysyłane, gdy już nie myje ani nie opróżnia; podczas mycia robot ignoruje nowe pomieszczenia. Bez niego robot czeka 7 minut przy stacji."
         }
       },
       "rooms_script": {
@@ -84,11 +90,17 @@
           "script": "Skrypt",
           "areas": "Pomieszczenia",
           "start_timeout": "Czas oczekiwania na start",
-          "early_finish": "Pomieszczenie skończone za wcześnie"
+          "early_finish": "Pomieszczenie skończone za wcześnie",
+          "dock_every": "Postój przy stacji co",
+          "area_sensor": "Czujnik sprzątniętej powierzchni",
+          "dock_sensor": "Czujnik stanu stacji (opcjonalnie)"
         },
         "data_description": {
           "start_timeout": "Ile czasu odkurzacz może potrzebować na rozpoczęcie sprzątania po wysłaniu do pomieszczenia, zanim karta zgłosi „nie rozpoczął”. Stacje, które najpierw myją lub suszą mopy, potrzebują na to kilku minut.",
-          "early_finish": "Jeśli robot opuści pomieszczenie przed upływem tej części zwykłego czasu, prawdopodobnie jedzie tylko umyć mopy. Następne pomieszczenie czeka wtedy, aż robot wróci do sprzątania (najwyżej czas oczekiwania na start). Wymaga 2 zmierzonych przebiegów pomieszczenia. 0 wyłącza tę funkcję."
+          "early_finish": "Jeśli robot opuści pomieszczenie przed upływem tej części zwykłego czasu, prawdopodobnie jedzie tylko umyć mopy. Następne pomieszczenie czeka wtedy, aż robot wróci do sprzątania (najwyżej czas oczekiwania na start). Wymaga 2 zmierzonych przebiegów pomieszczenia. 0 wyłącza tę funkcję.",
+          "dock_every": "Wiele robotów myje mopy co X m² tylko w obrębie jednego zadania – a tu każde pomieszczenie to osobne zadanie, więc w trakcie przebiegu nigdy nie myją. Po tej powierzchni robot najpierw jedzie do stacji, a następne pomieszczenie rusza, gdy stacja skończy. Najwyżej tyle, co interwał mycia w aplikacji robota. 0 wyłącza.",
+          "area_sensor": "Czujnik robota z powierzchnią bieżącego zadania (Valetudo: „Current statistics area”). Potrzebny do postoju przy stacji.",
+          "dock_sensor": "Pokazuje, kiedy stacja jest zajęta (Valetudo: „Dock status”). Następne pomieszczenie jest wysyłane, gdy już nie myje ani nie opróżnia; podczas mycia robot ignoruje nowe pomieszczenia. Bez niego robot czeka 7 minut przy stacji."
         }
       },
       "mapping_missing": {
@@ -110,7 +122,8 @@
     },
     "error": {
       "no_areas": "Wybierz co najmniej jedno pomieszczenie.",
-      "unmapped_areas": "Nieprzypisane do segmentu odkurzacza: {areas}. Najpierw je przypisz (encja odkurzacza → ustawienia) albo usuń je tutaj."
+      "unmapped_areas": "Nieprzypisane do segmentu odkurzacza: {areas}. Najpierw je przypisz (encja odkurzacza → ustawienia) albo usuń je tutaj.",
+      "area_sensor_required": "Wybierz czujnik sprzątniętej powierzchni albo ustaw postój przy stacji na 0."
     }
   },
   "selector": {

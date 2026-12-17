@@ -69,12 +69,18 @@
         "data": {
           "areas": "Proposer uniquement ces pièces (facultatif)",
           "start_timeout": "Délai de démarrage",
-          "early_finish": "Pièce terminée trop tôt"
+          "early_finish": "Pièce terminée trop tôt",
+          "dock_every": "Arrêt à la station tous les",
+          "area_sensor": "Capteur de surface nettoyée",
+          "dock_sensor": "Capteur d'état de la station (facultatif)"
         },
         "data_description": {
           "areas": "Choisissez-les dans l'ordre où la carte doit les afficher. Laissez vide pour toutes. Une pièce manque ? Entité aspirateur → paramètres → associer les pièces aux segments.",
           "start_timeout": "Le temps dont l'aspirateur dispose pour commencer à nettoyer après l'envoi dans une pièce, avant que la carte n'indique « n'a pas démarré ». Les stations qui lavent ou sèchent d'abord les serpillières ont besoin de quelques minutes.",
-          "early_finish": "Si l'aspirateur quitte une pièce avant cette part de sa durée habituelle, il va probablement seulement laver ses serpillières. La pièce suivante attend alors qu'il reprenne le nettoyage (au plus l'attente du démarrage). Nécessite 2 passages mesurés de la pièce. 0 désactive cette fonction."
+          "early_finish": "Si l'aspirateur quitte une pièce avant cette part de sa durée habituelle, il va probablement seulement laver ses serpillières. La pièce suivante attend alors qu'il reprenne le nettoyage (au plus l'attente du démarrage). Nécessite 2 passages mesurés de la pièce. 0 désactive cette fonction.",
+          "dock_every": "Beaucoup de robots lavent leurs serpillières tous les X m² uniquement au sein d'une même tâche – or ici chaque pièce est une tâche, ils ne lavent donc jamais pendant un passage. Après cette surface, le robot passe d'abord par la station ; la pièce suivante suit quand la station a fini. Au plus l'intervalle de lavage de l'app du robot. 0 désactive.",
+          "area_sensor": "Le capteur du robot pour la surface de la tâche en cours (Valetudo : « Current statistics area »). Nécessaire pour l'arrêt à la station.",
+          "dock_sensor": "Indique quand la station est occupée (Valetudo : « Dock status »). La pièce suivante est envoyée dès qu'elle ne lave ni ne vide plus ; pendant le lavage, le robot ignore les nouvelles pièces. Sans lui, le robot attend 7 minutes à la station."
         }
       },
       "rooms_script": {
@@ -84,11 +90,17 @@
           "script": "Script",
           "areas": "Pièces",
           "start_timeout": "Délai de démarrage",
-          "early_finish": "Pièce terminée trop tôt"
+          "early_finish": "Pièce terminée trop tôt",
+          "dock_every": "Arrêt à la station tous les",
+          "area_sensor": "Capteur de surface nettoyée",
+          "dock_sensor": "Capteur d'état de la station (facultatif)"
         },
         "data_description": {
           "start_timeout": "Le temps dont l'aspirateur dispose pour commencer à nettoyer après l'envoi dans une pièce, avant que la carte n'indique « n'a pas démarré ». Les stations qui lavent ou sèchent d'abord les serpillières ont besoin de quelques minutes.",
-          "early_finish": "Si l'aspirateur quitte une pièce avant cette part de sa durée habituelle, il va probablement seulement laver ses serpillières. La pièce suivante attend alors qu'il reprenne le nettoyage (au plus l'attente du démarrage). Nécessite 2 passages mesurés de la pièce. 0 désactive cette fonction."
+          "early_finish": "Si l'aspirateur quitte une pièce avant cette part de sa durée habituelle, il va probablement seulement laver ses serpillières. La pièce suivante attend alors qu'il reprenne le nettoyage (au plus l'attente du démarrage). Nécessite 2 passages mesurés de la pièce. 0 désactive cette fonction.",
+          "dock_every": "Beaucoup de robots lavent leurs serpillières tous les X m² uniquement au sein d'une même tâche – or ici chaque pièce est une tâche, ils ne lavent donc jamais pendant un passage. Après cette surface, le robot passe d'abord par la station ; la pièce suivante suit quand la station a fini. Au plus l'intervalle de lavage de l'app du robot. 0 désactive.",
+          "area_sensor": "Le capteur du robot pour la surface de la tâche en cours (Valetudo : « Current statistics area »). Nécessaire pour l'arrêt à la station.",
+          "dock_sensor": "Indique quand la station est occupée (Valetudo : « Dock status »). La pièce suivante est envoyée dès qu'elle ne lave ni ne vide plus ; pendant le lavage, le robot ignore les nouvelles pièces. Sans lui, le robot attend 7 minutes à la station."
         }
       },
       "mapping_missing": {
@@ -110,7 +122,8 @@
     },
     "error": {
       "no_areas": "Choisissez au moins une pièce.",
-      "unmapped_areas": "Non associées à un segment de l'aspirateur : {areas}. Associez-les d'abord (entité aspirateur → paramètres) ou retirez-les ici."
+      "unmapped_areas": "Non associées à un segment de l'aspirateur : {areas}. Associez-les d'abord (entité aspirateur → paramètres) ou retirez-les ici.",
+      "area_sensor_required": "Choisissez le capteur de surface nettoyée ou mettez l'arrêt à la station à 0."
     }
   },
   "selector": {

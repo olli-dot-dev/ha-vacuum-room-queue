@@ -37,5 +37,7 @@
   "eta": "klaar rond {time}",
   "typical": "Duurt meestal ongeveer {duration}",
   "remaining": "Nog ongeveer {duration}",
-  "waiting_to_resume": "Te vroeg klaar – wacht of de stofzuiger hier verder gaat (mops wassen?)."
+  "waiting_to_resume": "Bij het dock (mops wassen?) – wacht of de stofzuiger met deze ruimte verder gaat.",
+  "docking": "Bij het dock",
+  "docking_hint": "Tussenstop bij het dock zodat het de mops kan wassen, water bijvullen of de bak legen – daarna de volgende ruimte."
 }

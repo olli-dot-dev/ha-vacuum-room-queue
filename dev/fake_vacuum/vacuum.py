@@ -10,8 +10,13 @@ room queue measures them). To play a mop wash in the middle of a room:
     target: {entity_id: vacuum.fake_robi}
     data: {command: wash_mops}
 
-The vacuum then reports returning, docked for WASH_SECONDS, and goes on
-cleaning the rest of the room.
+Like Valetudo/Dreame it then reports "paused" for a second, returning,
+docked for WASH_SECONDS, and goes on cleaning the rest of the room.
+
+It also keeps two plain states like a Valetudo robot: sensor.fake_robi_area
+(m² of the current cleaning job, from 0 with every new job) and
+sensor.fake_robi_dock_status ("cleaning" while the station washes the mops,
+then "drying"/"idle"). Rooms sent while the station washes are ignored.
 """
 
 from __future__ import annotations
@@ -32,6 +37,9 @@ from homeassistant.util import dt as dt_util
 CLEAN_SECONDS = 90  # a room without its own time
 RETURN_SECONDS = 8
 WASH_SECONDS = 30
+AREA_PER_SECOND = 0.1  # m²
+AREA_SENSOR = "sensor.fake_robi_area"
+DOCK_SENSOR = "sensor.fake_robi_dock_status"
 SEGMENT_SECONDS = {"1": 90, "2": 150, "3": 70, "4": 80, "5": 120}
 SEGMENTS = [
     Segment("1", "Küche"),
@@ -62,9 +70,47 @@ class FakeVacuum(StateVacuumEntity):
 
     def __init__(self) -> None:
         self._timer = None
+        self._dock_timer = None
+        self._area_timer = None
         self.cleaning_segments: list[str] = []
         self._remaining: float = 0
         self._ends_at = dt_util.utcnow()
+        self._area = 0.0
+        self._dock = "idle"
+
+    async def async_added_to_hass(self) -> None:
+        self._publish()
+
+    def _publish(self) -> None:
+        self.hass.states.async_set(
+            AREA_SENSOR,
+            str(round(self._area, 1)),
+            {"unit_of_measurement": "m²", "device_class": "area", "friendly_name": "Fake Robi Area"},
+        )
+        self.hass.states.async_set(DOCK_SENSOR, self._dock, {"friendly_name": "Fake Robi Dock"})
+
+    def _set_dock(self, state: str, then: str | None = None, seconds: float = WASH_SECONDS) -> None:
+        if self._dock_timer:
+            self._dock_timer()
+            self._dock_timer = None
+        self._dock = state
+        self._publish()
+        if then is not None:
+
+            @callback
+            def _next(_now=None) -> None:
+                self._dock_timer = None
+                self._set_dock(then)
+
+            self._dock_timer = async_call_later(self.hass, seconds, _next)
+
+    @callback
+    def _tick_area(self, _now=None) -> None:
+        self._area_timer = None
+        if self._attr_activity == VacuumActivity.CLEANING:
+            self._area += 5 * AREA_PER_SECOND
+            self._publish()
+            self._area_timer = async_call_later(self.hass, 5, self._tick_area)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
@@ -78,6 +124,8 @@ class FakeVacuum(StateVacuumEntity):
     def _set(self, activity: VacuumActivity) -> None:
         self._attr_activity = activity
         self.async_write_ha_state()
+        if activity == VacuumActivity.CLEANING and self._area_timer is None:
+            self._area_timer = async_call_later(self.hass, 5, self._tick_area)
 
     def _schedule(self, seconds: float, action) -> None:
         self._cancel()
@@ -95,6 +143,8 @@ class FakeVacuum(StateVacuumEntity):
     def _docked(self, _now=None) -> None:
         self._timer = None
         self._set(VacuumActivity.DOCKED)
+        # The station washes the mops after every job, then dries them.
+        self._set_dock("cleaning", then="drying")
 
     async def async_get_segments(self) -> list[Segment]:
         return SEGMENTS
@@ -108,6 +158,12 @@ class FakeVacuum(StateVacuumEntity):
         return max((self._ends_at - dt_util.utcnow()).total_seconds(), 1)
 
     async def async_clean_segments(self, segment_ids: list[str], **kwargs: Any) -> None:
+        if self._dock == "cleaning":
+            # Like a Dreame robot: ignored while the station washes.
+            return
+        self._set_dock("idle")
+        self._area = 0.0
+        self._publish()
         self.cleaning_segments = list(segment_ids)
         self._clean_for(sum(SEGMENT_SECONDS.get(s, CLEAN_SECONDS) for s in segment_ids))
 
@@ -127,6 +183,11 @@ class FakeVacuum(StateVacuumEntity):
         if command != "wash_mops" or self._attr_activity != VacuumActivity.CLEANING:
             return
         self._remaining = self._left()
+        self._schedule(1, self._off_to_wash)
+        self._set(VacuumActivity.PAUSED)
+
+    @callback
+    def _off_to_wash(self, _now=None) -> None:
         self._schedule(RETURN_SECONDS, self._washing)
         self._set(VacuumActivity.RETURNING)
 
@@ -134,9 +195,11 @@ class FakeVacuum(StateVacuumEntity):
     def _washing(self, _now=None) -> None:
         self._schedule(WASH_SECONDS, self._wash_done)
         self._set(VacuumActivity.DOCKED)
+        self._set_dock("cleaning")
 
     @callback
     def _wash_done(self, _now=None) -> None:
+        self._set_dock("idle")
         self._clean_for(self._remaining)
 
     async def async_stop(self, **kwargs: Any) -> None:
