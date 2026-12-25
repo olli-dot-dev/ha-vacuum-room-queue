@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.0 – 2026-12-25
+
+- Karte: überfällige Räume farblich hervorheben. Mit der neuen, optionalen Einstellung
+  `overdue_after_days` (Tage, gilt für alle Räume der Karte; auch im Karten-Editor)
+  färben sich die Räume unter „Raum hinzufügen“ nach ihrer letzten Reinigung: ab 75 %
+  der Frist leicht orange, danach rot. Reine Anzeige; ohne Angabe oder mit 0 bleibt
+  alles wie bisher
+- README: Die Integration ist jetzt in der Standardliste des Marketplace (HACS); ein
+  benutzerdefiniertes Repository ist nicht mehr nötig
+
 ## 0.4.0 – 2026-12-17
 
 - Voraussichtlich fertig: Die Integration misst, wie lange jeder Raum dauert (vom

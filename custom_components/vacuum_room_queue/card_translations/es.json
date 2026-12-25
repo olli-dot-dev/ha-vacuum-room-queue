@@ -34,6 +34,8 @@
   "editor_hide_vacuum_status": "Ocultar batería y potencia de succión",
   "editor_status_entities": "Entidades de estado adicionales",
   "editor_status_entities_helper": "Se muestran como chips bajo el título; toca una para ver los detalles.",
+  "editor_overdue_after_days": "Resaltar habitaciones atrasadas tras (días)",
+  "editor_overdue_after_days_helper": "Colorea las habitaciones en «Añadir habitación»: naranja poco antes del plazo, rojo cuando la última limpieza es más antigua. Vacío o 0 = desactivado.",
   "eta": "listo hacia las {time}",
   "typical": "Suele tardar unos {duration}",
   "remaining": "Quedan unos {duration}",

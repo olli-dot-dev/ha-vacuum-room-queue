@@ -34,6 +34,8 @@
   "editor_hide_vacuum_status": "Accu en zuigkracht verbergen",
   "editor_status_entities": "Extra status-entiteiten",
   "editor_status_entities_helper": "Worden als chips onder de titel getoond; tik voor details.",
+  "editor_overdue_after_days": "Achterstallige kamers markeren na (dagen)",
+  "editor_overdue_after_days_helper": "Kleurt kamers onder ‘Kamer toevoegen’: oranje kort van tevoren, rood zodra de laatste reiniging langer geleden is. Leeg of 0 = uit.",
   "eta": "klaar rond {time}",
   "typical": "Duurt meestal ongeveer {duration}",
   "remaining": "Nog ongeveer {duration}",

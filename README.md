@@ -4,7 +4,7 @@
 
 # Vacuum Room Queue
 
-[![Marketplace](https://img.shields.io/badge/Marketplace-Custom-orange.svg)](https://hacs.xyz/docs/marketplace/)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg)](https://hacs.xyz/docs/marketplace/)
 [![GitHub release](https://img.shields.io/github/v/release/olli-dot-dev/ha-vacuum-room-queue)](https://github.com/olli-dot-dev/ha-vacuum-room-queue/releases)
 ![Maintenance](https://img.shields.io/maintenance/yes/2026.svg)
 
@@ -93,17 +93,17 @@ Since 2026.11, HACS is built into Home Assistant as the **Marketplace**.
 
 [![Open your Home Assistant instance and open a repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=olli-dot-dev&repository=ha-vacuum-room-queue&category=integration)
 
-Click the badge above, or add the repository by hand:
+Vacuum Room Queue is in the Marketplace's default list, so you don't have to add a
+repository. Click the badge above, or:
 
 1. Go to **Settings → Marketplace**
-2. Choose **Add from link** and paste `https://github.com/olli-dot-dev/ha-vacuum-room-queue`
-3. Open **Vacuum Room Queue** and click **Install**
+2. Search for **Vacuum Room Queue**, open it and click **Install**
 
 Usually no restart is needed; if Home Assistant asks for one under
 **Settings → System → Repairs**, restart once.
 
-On Home Assistant 2026.10 with HACS: **HACS → ⋮ → Custom repositories**, add the link
-above with category **Integration**, download, restart.
+On Home Assistant 2026.10 with HACS: open **HACS**, search for **Vacuum Room Queue**,
+download, restart.
 
 ### Manual
 
@@ -237,6 +237,7 @@ status_entities:            # optional, more chips in the status row
   - sensor.robi_cleaned_area
   - entity: sensor.robi_main_brush
     name: Brush             # optional label in front of the value
+overdue_after_days: 7       # optional, colours rooms not cleaned for that long
 ```
 
 - The **status row** below the title shows the battery (from the battery sensor of the
@@ -250,6 +251,10 @@ status_entities:            # optional, more chips in the status row
   it was last cleaned ("yesterday", "3 wk. ago"; the exact time as tooltip). Only rooms
   the integration finished count – not skipped rooms, not cleanings started from the
   vendor app (see [Last cleaned](#last-cleaned) for the steps)
+- With `overdue_after_days` the rooms under "Add room" are coloured by their last
+  cleaning: slightly orange from 75 % of that time on (at 7 days: after a good 5 days),
+  red once it is over. The number applies to all rooms of the card and only changes the
+  display. Rooms never cleaned ("Never") stay uncoloured; empty or 0 = off
 - Drag the handle ⠿ → change the order (mouse and touch); or focus the handle and use
   the arrow keys ↑/↓
 - ↻ (clean again) puts the same room into the queue once more, right after it – also

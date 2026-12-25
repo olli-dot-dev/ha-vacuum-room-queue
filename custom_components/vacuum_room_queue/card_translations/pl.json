@@ -34,6 +34,8 @@
   "editor_hide_vacuum_status": "Ukryj baterię i moc ssania",
   "editor_status_entities": "Dodatkowe encje stanu",
   "editor_status_entities_helper": "Wyświetlane jako chipy pod tytułem; dotknij, aby zobaczyć szczegóły.",
+  "editor_overdue_after_days": "Wyróżniaj zaległe pomieszczenia po (dniach)",
+  "editor_overdue_after_days_helper": "Koloruje pomieszczenia w sekcji „Dodaj pomieszczenie”: na pomarańczowo krótko przed terminem, na czerwono, gdy ostatnie sprzątanie było dawniej. Puste lub 0 = wyłączone.",
   "eta": "gotowe około {time}",
   "typical": "Zwykle trwa około {duration}",
   "remaining": "Jeszcze około {duration}",

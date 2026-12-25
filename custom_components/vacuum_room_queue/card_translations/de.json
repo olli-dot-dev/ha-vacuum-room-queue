@@ -34,6 +34,8 @@
   "editor_hide_vacuum_status": "Akku und Saugstufe ausblenden",
   "editor_status_entities": "Weitere Status-Entitäten",
   "editor_status_entities_helper": "Erscheinen als Chips unter dem Titel; Tippen öffnet die Details.",
+  "editor_overdue_after_days": "Überfällige Räume hervorheben nach (Tagen)",
+  "editor_overdue_after_days_helper": "Färbt Räume unter „Raum hinzufügen“: orange kurz vor Ablauf, rot, sobald die letzte Reinigung länger her ist. Leer oder 0 = aus.",
   "eta": "fertig gegen {time}",
   "typical": "Dauert meist etwa {duration}",
   "remaining": "Noch etwa {duration}",

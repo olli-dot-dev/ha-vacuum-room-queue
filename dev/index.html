@@ -47,8 +47,9 @@
     // A run from yesterday, so "Letzter Lauf" shows up right away.
     previous: { started: new Date(Date.now() - 864e5 - 9e5).toISOString(),
       rooms: [["wohnzimmer", 864e5 + 6e5], ["bad", 864e5]].map(([area, ago]) => ({ area, finished: new Date(Date.now() - ago).toISOString() })) } };
-  // Last cleaning per room: from yesterday's run, plus one three weeks ago.
-  const lastCleaned = { flur: new Date(Date.now() - 21 * 864e5).toISOString() };
+  // Last cleaning per room: from yesterday's run, plus one three weeks ago (overdue)
+  // and one six days ago (due soon).
+  const lastCleaned = { flur: new Date(Date.now() - 21 * 864e5).toISOString(), kuche: new Date(Date.now() - 6 * 864e5).toISOString() };
   for (const r of q.previous.rooms) lastCleaned[r.area] = r.finished;
   const run = (started, done, doneAt) => ({ started, rooms: done.map((area, i) => ({ area, finished: doneAt[i] })) });
   function archive() {
@@ -147,7 +148,7 @@
   }
 
   import("../custom_components/vacuum_room_queue/frontend/vacuum-room-queue-card.js").then(() => {
-    document.getElementById("card").setConfig({ entity: "sensor.robi_raumreihenfolge", status_entities: ["sensor.robi_cleaned_area"] });
+    document.getElementById("card").setConfig({ entity: "sensor.robi_raumreihenfolge", status_entities: ["sensor.robi_cleaned_area"], overdue_after_days: 7 });
     publish();
   });
 </script>

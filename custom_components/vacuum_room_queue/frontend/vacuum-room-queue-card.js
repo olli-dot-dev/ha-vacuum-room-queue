@@ -47,12 +47,19 @@ const EDITOR_FALLBACK = {
   editor_hide_vacuum_status: "Hide battery and fan speed",
   editor_status_entities: "Additional status entities",
   editor_status_entities_helper: "Shown as chips below the title; tap one for details.",
+  editor_overdue_after_days: "Highlight overdue rooms after (days)",
+  editor_overdue_after_days_helper:
+    "Colours rooms under “Add room”: orange shortly before, red once the last cleaning is longer ago. Empty or 0 = off.",
 };
 function editorString(key) {
   return STRINGS.get(lastLanguage)?.[key] ?? EDITOR_FALLBACK[key];
 }
 
 const LOW_BATTERY = 20;
+
+// `overdue_after_days`: rooms turn orange from this share of the time on, and
+// red once it is over.
+const DUE_SOON_SHARE = 0.75;
 function batteryIcon(level) {
   if (level >= 95) return "mdi:battery";
   if (level < 5) return "mdi:battery-outline";
@@ -119,9 +126,14 @@ const STYLE = `
   .rooms { display: flex; flex-wrap: wrap; gap: 8px; }
   .add { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px 6px 8px; border-radius: 999px;
          border: 1px dashed var(--divider-color); }
+  .add.due-soon { border-color: var(--warning-color, #ffa600);
+                  background: color-mix(in srgb, var(--warning-color, #ffa600) 14%, transparent); }
+  .add.overdue { border-color: var(--error-color, #db4437);
+                 background: color-mix(in srgb, var(--error-color, #db4437) 18%, transparent); }
   .add:hover { border-color: var(--primary-color); color: var(--primary-color); }
   .add ha-icon { --mdc-icon-size: 18px; }
   .add small { color: var(--secondary-text-color); font-size: 0.8em; margin-left: 4px; }
+  .add.due-soon small, .add.overdue small { color: inherit; }
   .done { color: var(--secondary-text-color); font-size: 0.9em; display: flex; flex-wrap: wrap; gap: 4px 12px; }
   .done span::before { content: "✓ "; color: var(--success-color, #43a047); }
   .done time { opacity: 0.7; font-size: 0.9em; margin-left: 2px; }
@@ -203,6 +215,7 @@ class VacuumRoomQueueCard extends HTMLElement {
         { name: "title", selector: { text: {} } },
         { name: "hide_vacuum_status", selector: { boolean: {} } },
         { name: "status_entities", selector: { entity: { multiple: true } } },
+        { name: "overdue_after_days", selector: { number: { min: 0, max: 365, step: 1, mode: "box" } } },
       ],
       // undefined: HA's own label (entity, title).
       computeLabel: (schema) => editorString(`editor_${schema.name}`),
@@ -376,6 +389,16 @@ class VacuumRoomQueueCard extends HTMLElement {
       ? ""
       : date.toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
     return { text: this._ago(last), title: this._t("last_cleaned").replace("{time}", full) };
+  }
+
+  // CSS class for the age of a room's last cleaning, "" while it is recent
+  // enough, the room was never cleaned or `overdue_after_days` is not set.
+  _dueClass(last) {
+    const limit = Number(this._config.overdue_after_days);
+    if (!(limit > 0) || !last) return "";
+    const days = (Date.now() - new Date(last).getTime()) / 86400000;
+    if (days > limit) return "overdue";
+    return days >= limit * DUE_SOON_SHARE ? "due-soon" : "";
   }
 
   // "≈ 12 min", "≈ 1 h 20 min" - in the user's language.
@@ -577,8 +600,9 @@ class VacuumRoomQueueCard extends HTMLElement {
                <div class="rooms">${available
                  .map(
                    (r) => {
-                     const last = this._lastCleaned(attrs.last_cleaned?.[r.id]);
-                     return `<button class="add" data-action="add" data-area="${escapeHtml(r.id)}" title="${escapeHtml(last.title)}">${icon("plus")}${escapeHtml(r.name)}<small>${escapeHtml(last.text)}</small></button>`;
+                     const cleaned = attrs.last_cleaned?.[r.id];
+                     const last = this._lastCleaned(cleaned);
+                     return `<button class="add ${this._dueClass(cleaned)}" data-action="add" data-area="${escapeHtml(r.id)}" title="${escapeHtml(last.title)}">${icon("plus")}${escapeHtml(r.name)}<small>${escapeHtml(last.text)}</small></button>`;
                    },
                  )
                  .join("")}</div>`

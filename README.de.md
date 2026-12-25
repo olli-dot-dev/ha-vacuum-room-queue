@@ -4,7 +4,7 @@
 
 # Vacuum Room Queue
 
-[![Marketplace](https://img.shields.io/badge/Marketplace-Custom-orange.svg)](https://hacs.xyz/docs/marketplace/)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Default-41BDF5.svg)](https://hacs.xyz/docs/marketplace/)
 [![GitHub release](https://img.shields.io/github/v/release/olli-dot-dev/ha-vacuum-room-queue)](https://github.com/olli-dot-dev/ha-vacuum-room-queue/releases)
 ![Maintenance](https://img.shields.io/maintenance/yes/2026.svg)
 
@@ -99,17 +99,17 @@ Seit 2026.11 ist HACS als **Marketplace** fest in Home Assistant eingebaut.
 
 [![Repository im Marketplace deiner Home-Assistant-Instanz öffnen](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=olli-dot-dev&repository=ha-vacuum-room-queue&category=integration)
 
-Auf den Button klicken oder das Repository von Hand hinzufügen:
+Vacuum Room Queue ist in der Standardliste des Marketplace, du musst also kein
+Repository hinzufügen. Auf den Button klicken oder:
 
 1. **Einstellungen → Marketplace** öffnen
-2. **Über Link hinzufügen** wählen und `https://github.com/olli-dot-dev/ha-vacuum-room-queue` einfügen
-3. **Vacuum Room Queue** öffnen und **Installieren** wählen
+2. Nach **Vacuum Room Queue** suchen, öffnen und **Installieren** wählen
 
 Ein Neustart ist meist nicht nötig; fordert Home Assistant ihn unter
 **Einstellungen → System → Reparaturen** an, einmal neu starten.
 
-Unter Home Assistant 2026.10 mit HACS: **HACS → ⋮ → Benutzerdefinierte Repositories**,
-den Link oben mit Kategorie **Integration** hinzufügen, herunterladen, neu starten.
+Unter Home Assistant 2026.10 mit HACS: **HACS** öffnen, nach **Vacuum Room Queue**
+suchen, herunterladen, neu starten.
 
 ### Manuell
 
@@ -251,6 +251,7 @@ status_entities:            # optional, weitere Chips in der Statuszeile
   - sensor.robi_gereinigte_flache
   - entity: sensor.robi_hauptburste
     name: Bürste            # optional, Beschriftung vor dem Wert
+overdue_after_days: 7       # optional, färbt Räume, die so lange nicht gereinigt wurden
 ```
 
 - Die **Statuszeile** unter dem Titel zeigt den Akku (vom Akku-Sensor des Geräts, sonst
@@ -265,6 +266,10 @@ status_entities:            # optional, weitere Chips in der Statuszeile
   Zeit als Tooltip). Es zählen nur Räume, die über die Integration fertig wurden – keine
   übersprungenen und keine Reinigungen aus der Hersteller-App (Stufen siehe
   [Zuletzt gereinigt](#zuletzt-gereinigt))
+- Mit `overdue_after_days` färben sich die Räume unter „Raum hinzufügen“ nach ihrer
+  letzten Reinigung: ab 75 % der Frist leicht orange (bei 7 Tagen: nach gut 5 Tagen),
+  danach rot. Die Zahl gilt für alle Räume der Karte und ändert nur die Anzeige. Nie
+  gereinigte Räume („Noch nie“) bleiben ungefärbt; leer oder 0 = aus
 - Am Griff ⠿ ziehen → Reihenfolge ändern (Maus und Touch); alternativ Griff
   fokussieren und Pfeiltasten ↑/↓
 - ↻ (Nochmal) setzt denselben Raum direkt dahinter noch einmal in die Raumreihenfolge –
